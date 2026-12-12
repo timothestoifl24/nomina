@@ -8,6 +8,7 @@ turn its result into flashes, a redirect or a page.
 
 from __future__ import annotations
 
+import logging
 import os
 
 from flask import (
@@ -25,8 +26,10 @@ from .. import dnsdist_managed as dm
 from ..security import admin_required, current_user, operator_required
 from ..services import traffic as service
 from ..services._common import Outcome
-from ..services.errors import ServiceError, ValidationError
+from ..services.errors import NotFound, ServiceError, ValidationError
 from ._common import abort_on_access, flash_error, flash_notices
+
+log = logging.getLogger(__name__)
 
 bp = Blueprint("traffic", __name__, url_prefix="/traffic")
 
@@ -106,11 +109,15 @@ def console_view(view: str):
     """Read-only console output for the overview's live panels."""
     try:
         output = service.console_view(current_user(), view, request.args.get("q") or "")
-    except ValidationError as exc:
-        return jsonify({"error": str(exc)}), 400
+    # Fixed texts only: exception messages are logged, never sent back.
+    except ValidationError:
+        return jsonify({"error": "Enter a name, an address or a network."}), 400
+    except NotFound:
+        return jsonify({"error": "There is no such console view."}), 404
     except ServiceError as exc:
         abort_on_access(exc)
-        return jsonify({"error": str(exc)}), 502
+        log.warning("console view %s failed: %s", view, exc)
+        return jsonify({"error": "The dnsdist console could not be read; see the panel log."}), 502
     return jsonify({"output": output})
 
 
@@ -470,5 +477,6 @@ def metrics(target: str):
         upstream = requests.get(f"{base}/metrics", headers={"X-API-Key": key or ""}, timeout=10)
         upstream.raise_for_status()
     except requests.RequestException as exc:
-        return f"# {target} metrics unavailable: {exc}\n", 502, {"Content-Type": "text/plain"}
+        log.warning("%s metrics could not be fetched: %s", target, exc)
+        return "# metrics unavailable\n", 502, {"Content-Type": "text/plain"}
     return upstream.text, 200, {"Content-Type": "text/plain; version=0.0.4"}

@@ -328,3 +328,43 @@ def test_apply_without_dnsdist_saves_the_file(app, tmp_path):
         text = handle.read()
     assert 'PoolAction("auth")' in text
     assert "setQueryRate(50," in text
+
+
+class TestListUrlGuard:
+    """A blocklist URL must not reach loopback, private or metadata addresses."""
+
+    @pytest.mark.parametrize(
+        "url",
+        [
+            "http://127.0.0.1/list.txt",
+            "http://[::1]/list.txt",
+            "http://169.254.169.254/latest/meta-data/",
+            "http://10.0.0.5/list.txt",
+            "http://[::ffff:127.0.0.1]/list.txt",
+            "ftp://example.com/list.txt",
+            "https://user:pw@example.com/list.txt",
+        ],
+    )
+    def test_rejects(self, url):
+        with pytest.raises(ValueError):
+            dm.check_list_url(url)
+
+    def test_private_allowed_when_configured(self):
+        assert dm.check_list_url("http://10.0.0.5/l.txt", allow_private=True)
+
+    def test_public_address(self):
+        assert dm.check_list_url("https://93.184.215.14/l.txt")
+
+    def test_redirect_to_private_is_refused(self, monkeypatch, tmp_path):
+        class Response:
+            is_redirect = True
+            headers = {"Location": "http://127.0.0.1/secret"}
+
+            def close(self):
+                pass
+
+        monkeypatch.setattr(dm.requests, "get", lambda *a, **k: Response())
+        item = DnsdistBlocklist(id=1, name="l", url="https://93.184.215.14/l.txt")
+        with pytest.raises(ValueError):
+            dm.fetch_blocklist(item, str(tmp_path))
+        assert "not a public address" in item.last_error

@@ -548,6 +548,9 @@ def build_config() -> dict:
         "DNSDIST_CONSOLE_ADDRESS": env_str("DNSDIST_CONSOLE_ADDRESS", "127.0.0.1:5199"),
         "DNSDIST_CONSOLE_KEY": env_secret("DNSDIST_CONSOLE_KEY"),
         "DNSDIST_STATE_DIR": env_str("DNSDIST_STATE_DIR", "/var/lib/powerdns/dnsdist"),
+        # Let blocklist URLs point at private, loopback or link-local
+        # addresses. Off, so a list URL cannot reach internal services.
+        "BLOCKLIST_ALLOW_PRIVATE_URLS": env_bool("BLOCKLIST_ALLOW_PRIVATE_URLS", False),
         "DNSDIST_BINARY": env_str("DNSDIST_BINARY", "/usr/bin/dnsdist"),
         "TLS_DIR": env_str("TLS_DIR", "/var/lib/powerdns/tls"),
         # Who gets recursion; also the default exemption from dynamic blocks.

@@ -167,7 +167,11 @@ def sync_dnsdist(app, attempts: int = 15, delay: float = 2.0) -> None:
                 if item.source == "inline":
                     item.entry_count = dnsdist_managed.compile_blocklist(item, directory)
                 elif not os.path.exists(path):
-                    dnsdist_managed.fetch_blocklist(item, directory)
+                    dnsdist_managed.fetch_blocklist(
+                        item,
+                        directory,
+                        allow_private=bool(app.config.get("BLOCKLIST_ALLOW_PRIVATE_URLS")),
+                    )
             except Exception as exc:  # noqa: BLE001 - one bad list must not stop start-up
                 log.warning("blocklist %s: %s", item.name, exc)
                 if not os.path.exists(path):
