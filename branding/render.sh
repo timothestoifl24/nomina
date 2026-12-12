@@ -17,4 +17,4 @@ big = Image.open(io.BytesIO(cairosvg.svg2png(url="favicon.svg", output_width=256
 big.save("favicon.ico", sizes=[(16, 16), (32, 32), (48, 48)])
 PY
 '
-ls -l *.png *.ico
+ls -l -- ./*.png ./*.ico

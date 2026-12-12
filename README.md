@@ -126,25 +126,6 @@ validation stay where they belong. All three APIs and the database listen on
 the container's loopback only, and the panel's database role cannot read the PowerDNS tables
 (nor the other way round) — CI proves it on every push.
 
-## Migrating from PowerDNS Admin 1.x
-
-Your data carries over as a dump: Nomina imports it into its embedded
-PostgreSQL on the first start, and leaves the 1.x volume untouched as your way
-back.
-
-```bash
-docker compose exec -T db pg_dump -U postgres -d pdns --clean --if-exists > pdns-before-nomina.sql
-docker compose down
-git pull
-docker compose -f compose.yml -f compose.secrets.yml run --rm --no-deps -T \
-  --entrypoint sh app -c 'cat > /var/lib/powerdns/import/pdns.sql' < pdns-before-nomina.sql
-docker compose -f compose.yml -f compose.secrets.yml up -d
-```
-
-Forward rules for your own zones are moved to the new internal address
-automatically. Read [Migrating from PowerDNS Admin 1.x](https://nomina.timothestoifl24.dev/upgrading#migrating-from-powerdns-admin-1-x)
-first — it has the backup command and the full list of what changed.
-
 ## Development
 
 ```bash

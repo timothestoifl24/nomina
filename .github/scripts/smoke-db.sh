@@ -90,6 +90,7 @@ wait_healthy() {
 
 # create_zone <zone> <host> <address>, through the PowerDNS API on loopback.
 create_zone() {
+  # shellcheck disable=SC2016 # the single quotes are deliberate: the shell inside the container expands these
   $COMPOSE exec -T app sh -c 'python - "$(cat "$PDNS_API_KEY_FILE")" "$0" "$1" "$2"' "$@" <<'PY'
 import json, sys, urllib.request
 key, zone, host, address = sys.argv[1:5]

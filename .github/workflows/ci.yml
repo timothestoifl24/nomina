@@ -109,7 +109,7 @@ jobs:
       # The real compose.yml, built from this checkout, plus the CI overrides.
       COMPOSE_FILE: compose.yml:compose.build.yml:compose.encrypted-dns.yml:compose.ci.yml
       SETUP_TOKEN: ci-setup-token-0123456789
-      ADMIN_PASSWORD: ci-admin-password-4242
+      ADMIN_PASSWORD: ci-admin-s3cret-4242
     steps:
       - uses: actions/checkout@v7
 
