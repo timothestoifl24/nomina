@@ -481,8 +481,15 @@ jobs:
             echo "$out" | grep -q "192.0.2.42" || { echo "::error::no answer over $t"; echo "$out"; exit 1; }
           done
           # DNSCrypt clients start by fetching the signed resolver certificate.
-          cert=$(kdig @127.0.0.1 -p 18443 +short 2.dnscrypt-cert.dns.smoke.test TXT)
-          echo "$cert" | grep -q '^"DNSC' || { echo "::error::no DNSCrypt certificate"; exit 1; }
+          out=$(kdig @127.0.0.1 -p 18443 2.dnscrypt-cert.dns.smoke.test TXT 2>&1 || true)
+          echo "kdig dnscrypt cert: $(echo "$out" | grep -E '^;; From' || echo none)"
+          if ! echo "$out" | grep -q '"DNSC'; then
+            echo "::error::no DNSCrypt certificate"
+            echo "$out"
+            docker compose logs app 2>&1 | grep -iE 'dnscrypt|8443' | tail -20 || true
+            docker compose exec -T app sh -c 'ls -l /var/lib/powerdns/dnsdist/dnscrypt 2>&1; grep -n -i dnscrypt /etc/dnsdist/dnsdist.conf 2>&1' || true
+            exit 1
+          fi
           docker compose logs app | grep -q 'Listening on DoH3 frontend'
 
       - name: Rules, blocklists and failover apply live from the panel
