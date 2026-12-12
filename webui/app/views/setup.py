@@ -115,20 +115,16 @@ def instance():
         return redirect(url_for("dashboard.index"))
 
     form = {
-        "site_name": runtime_settings.site_name(),
         "nameservers": "\n".join(runtime_settings.default_nameservers()),
     }
     if request.method == "POST":
-        site_name = (request.form.get("site_name") or "").strip()[:80]
         nameservers = [
             line.strip().rstrip(".") + "."
             for line in (request.form.get("nameservers") or "").replace(",", "\n").splitlines()
             if line.strip()
         ]
-        if site_name:
-            runtime_settings.put(runtime_settings.SITE_NAME, site_name)
         runtime_settings.put(runtime_settings.DEFAULT_NAMESERVERS, ",".join(nameservers))
-        audit.record("setup.instance", detail=f"site name {site_name!r}")
+        audit.record("setup.instance", detail=f"nameservers {', '.join(nameservers) or '(none)'}")
         return redirect(url_for("setup.done"))
 
     return render_template("setup/instance.html", form=form, step=2)

@@ -82,6 +82,7 @@ ADMIN_PAGES = [
     "/zones/example.com./dnssec",
     "/zones/example.com./export",
     "/profile/",
+    "/profile/tokens",
     "/admin/users",
     "/admin/users/new",
     "/admin/audit",
@@ -100,7 +101,7 @@ OPERATOR_PAGES = [
     "/profile/",
 ]
 
-USER_PAGES = ["/", "/zones/", "/profile/"]
+USER_PAGES = ["/", "/zones/", "/profile/", "/profile/tokens"]
 
 
 class TestPagesRender:
@@ -186,3 +187,25 @@ class TestErrorPages:
         response = client.get("/admin/users")
         assert response.status_code == 403
         assert b"does not have access" in response.data
+
+
+class TestProfilePassword:
+    def test_form_is_a_modal_opened_from_the_header(self, client, login, users):
+        login("viewer")
+        html = client.get("/profile/").get_data(as_text=True)
+        assert 'data-bs-target="#change-password"' in html
+        assert 'class="modal modal-blur fade" id="change-password"' in html
+
+    def test_rejected_change_reopens_the_modal(self, client, login, token, users):
+        login("viewer")
+        response = client.post(
+            "/profile/password",
+            data={
+                "current_password": "not-my-password",
+                "new_password": "another-long-secret-42",
+                "confirm_password": "another-long-secret-42",
+                "csrf_token": token("/profile/"),
+            },
+        )
+        assert response.status_code == 302
+        assert response.headers["Location"].endswith("/profile/#change-password")

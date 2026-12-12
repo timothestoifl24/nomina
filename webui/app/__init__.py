@@ -8,7 +8,7 @@ import sys
 from flask import Flask, current_app, redirect, render_template, request, url_for
 from werkzeug.middleware.proxy_fix import ProxyFix
 
-from . import database, firstrun, runtime_settings
+from . import database, firstrun
 from .config import ConfigError, build_config
 from .icons import icon_class
 from .pdns import COMMON_RECORD_TYPES, ZONE_KINDS, client_from_config, relative_name
@@ -270,7 +270,8 @@ def register_template_helpers(app: Flask) -> None:
         return {
             "csrf_token": csrf_token,
             "current_user": current_user(),
-            "site_name": runtime_settings.site_name(),
+            # The product name in page titles; the instance is not renamable.
+            "site_name": "Nomina",
             "app_version": __version__,
             "auth_config": _template_auth_config(),
             "record_types": COMMON_RECORD_TYPES,

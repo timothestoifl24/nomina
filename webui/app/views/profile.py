@@ -30,12 +30,23 @@ from ..services.errors import ServiceError
 bp = Blueprint("profile", __name__, url_prefix="/profile")
 
 
-def _render(user, **extra):
+# A rejected password change lands back on the profile with its window open.
+_PASSWORD_ANCHOR = "change-password"
+
+
+def _render(user):
     return render_template(
         "profile.html",
         user=user,
         history=audit.recent(25, actor_id=user.id),
         api_enabled=current_app.config.get("API_ENABLED", True),
+    )
+
+
+def _render_tokens(user, **extra):
+    return render_template(
+        "profile_tokens.html",
+        user=user,
         api_docs_enabled=current_app.config.get("API_DOCS_ENABLED", True),
         api_max_days=current_app.config.get("API_TOKEN_MAX_DAYS", 365),
         tokens=token_service.list_tokens(user),
@@ -47,6 +58,14 @@ def _render(user, **extra):
 @login_required
 def index():
     return _render(current_user())
+
+
+@bp.route("/tokens")
+@login_required
+def tokens():
+    if not current_app.config.get("API_ENABLED", True):
+        abort(404)
+    return _render_tokens(current_user())
 
 
 @bp.route("/tokens", methods=["POST"])
@@ -76,9 +95,9 @@ def create_token():
         )
     except ServiceError as exc:
         flash_errors(exc.messages)
-        return redirect(url_for("profile.index", _anchor="api-tokens"))
+        return redirect(url_for("profile.tokens"))
     response = make_response(
-        _render(user, new_token=result.value, new_token_name=result.token.name)
+        _render_tokens(user, new_token=result.value, new_token_name=result.token.name)
     )
     # Never cache a page that carries a secret.
     response.headers["Cache-Control"] = "no-store"
@@ -97,7 +116,7 @@ def revoke_token(token_id: int):
     else:
         for message, category in result.notices:
             flash(message, category)
-    return redirect(url_for("profile.index", _anchor="api-tokens"))
+    return redirect(url_for("profile.tokens"))
 
 
 @bp.route("/", methods=["POST"])
@@ -141,16 +160,16 @@ def change_password():
     if not verify_password(user, current):
         audit.record("profile.password_change", target=user.username, actor=user, success=False)
         flash("Your current password is not correct.", "danger")
-        return redirect(url_for("profile.index"))
+        return redirect(url_for("profile.index", _anchor=_PASSWORD_ANCHOR))
 
     if new != confirm:
         flash("The new passwords do not match.", "danger")
-        return redirect(url_for("profile.index"))
+        return redirect(url_for("profile.index", _anchor=_PASSWORD_ANCHOR))
 
     problems = password_problems(new, user.username)
     if problems:
         flash_errors(problems)
-        return redirect(url_for("profile.index"))
+        return redirect(url_for("profile.index", _anchor=_PASSWORD_ANCHOR))
 
     user.password_hash = hash_password(new)
     get_session().commit()

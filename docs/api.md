@@ -39,7 +39,7 @@ same zones. Its scope limits it further:
 - **read** tokens may only send `GET` requests.
 - **write** tokens may do everything their owner's role allows.
 
-Create one on **My profile → API tokens**. It's shown once, when you create
+Create one under **API tokens**: the button on *My profile*, or the entry in the user menu at the bottom of the sidebar. It's shown once, when you create
 it. The panel stores only a SHA-256 hash of it, so a database dump doesn't
 hand out API access. Every token expires: `API_TOKEN_MAX_DAYS` sets the
 longest lifetime allowed, 365 days by default. On the same page you can

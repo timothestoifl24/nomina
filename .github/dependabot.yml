@@ -138,7 +138,7 @@ updates:
     open-pull-requests-limit: 5
     labels:
       - dependencies
-      - github-actions
+      - github_actions
     commit-message:
       prefix: "ci:"
     cooldown:
@@ -166,7 +166,7 @@ updates:
     open-pull-requests-limit: 3
     labels:
       - dependencies
-      - docs
+      - documentation
     commit-message:
       prefix: "docs:"
     cooldown:

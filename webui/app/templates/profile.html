@@ -2,6 +2,20 @@
 {% block title %}My profile · {{ site_name }}{% endblock %}
 {% block header_pretitle %}Account{% endblock %}
 {% block header_title %}My profile{% endblock %}
+{% block header_actions %}
+  <div class="btn-list">
+    {% if user.is_local %}
+      <button type="button" class="btn" data-bs-toggle="modal" data-bs-target="#change-password">
+        <i class="fa-solid fa-key me-2"></i>Change password
+      </button>
+    {% endif %}
+    {% if api_enabled %}
+      <a href="{{ url_for('profile.tokens') }}" class="btn btn-primary">
+        <i class="fa-solid fa-code me-2"></i>API tokens
+      </a>
+    {% endif %}
+  </div>
+{% endblock %}
 
 {% block content %}
   <div class="row row-cards">
@@ -45,37 +59,6 @@
         {% endif %}
       </form>
 
-      {% if user.is_local %}
-        <form method="post" action="{{ url_for('profile.change_password') }}" class="card mt-3">
-          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-          <div class="card-header"><h3 class="card-title">Change password</h3></div>
-          <div class="card-body">
-            <div class="mb-3">
-              <label class="form-label required" for="current_password">Current password</label>
-              <input type="password" id="current_password" name="current_password"
-                     class="form-control" autocomplete="current-password" required>
-            </div>
-            <div class="row g-3">
-              <div class="col-md-6">
-                <label class="form-label required" for="new_password">New password</label>
-                <input type="password" id="new_password" name="new_password" class="form-control"
-                       autocomplete="new-password" required>
-                <small class="form-hint">At least 12 characters.</small>
-              </div>
-              <div class="col-md-6">
-                <label class="form-label required" for="confirm_password">Confirm</label>
-                <input type="password" id="confirm_password" name="confirm_password"
-                       class="form-control" autocomplete="new-password" required>
-              </div>
-            </div>
-          </div>
-          <div class="card-footer text-end">
-            <button type="submit" class="btn btn-primary">
-              <i class="fa-solid fa-key me-2"></i>Change password
-            </button>
-          </div>
-        </form>
-      {% endif %}
     </div>
 
     <div class="col-lg-6">
@@ -138,107 +121,45 @@
     </div>
   </div>
 
-  {% if api_enabled %}
-    <div class="row row-cards mt-1">
-      <div class="col-12">
-            <div class="card" id="api-tokens">
-              <div class="card-header">
-                <h3 class="card-title">API tokens</h3>
-                {% if api_docs_enabled %}
-                  <div class="card-actions">
-                    <a href="{{ url_for('api_docs_ui.index') }}" class="btn btn-sm">
-                      <i class="fa-solid fa-book me-2"></i>API reference
-                    </a>
-                  </div>
-                {% endif %}
-              </div>
-              {% if new_token %}
-                <div class="card-body border-bottom">
-                  <div class="alert alert-success mb-0 d-block" role="alert">
-                    <div class="mb-2">
-                      <i class="fa-solid fa-circle-check me-2"></i>Token
-                      <strong>{{ new_token_name }}</strong> created. Copy it now: it is not shown
-                      again.
-                    </div>
-                    <input type="text" class="form-control font-monospace" value="{{ new_token }}"
-                           readonly aria-label="New API token" autocomplete="off" spellcheck="false">
-                    <small class="form-hint mt-2">
-                      Send it as <code>Authorization: Bearer {{ new_token[:12] }}…</code>
-                    </small>
-                  </div>
-                </div>
-              {% endif %}
-              {% if tokens %}
-                <div class="table-responsive">
-                  <table class="table card-table table-vcenter">
-                    <thead>
-                      <tr><th>Name</th><th>Scope</th><th>Expires</th><th>Last used</th><th></th></tr>
-                    </thead>
-                    <tbody>
-                      {% for token in tokens %}
-                        <tr class="{{ '' if token.active else 'text-secondary' }}">
-                          <td>
-                            {{ token.name }}
-                            <div class="font-monospace small text-secondary">{{ token.prefix }}…</div>
-                          </td>
-                          <td>
-                            <span class="badge {{ 'bg-orange-lt' if token.scope == 'write' else 'bg-blue-lt' }}">
-                              {{ token.scope }}
-                            </span>
-                          </td>
-                          <td class="small text-nowrap">
-                            {% if token.revoked_at %}revoked
-                            {% elif token.expired %}expired
-                            {% elif token.expires_at %}{{ token.expires_at.strftime('%Y-%m-%d') }}
-                            {% else %}never{% endif %}
-                          </td>
-                          <td class="small text-nowrap">
-                            {{ token.last_used_at | datetime if token.last_used_at else 'never' }}
-                          </td>
-                          <td class="text-end">
-                            {% if token.active %}
-                              <form method="post" class="d-inline"
-                                    action="{{ url_for('profile.revoke_token', token_id=token.id) }}">
-                                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                                <button type="submit" class="btn btn-sm btn-ghost-danger">Revoke</button>
-                              </form>
-                            {% endif %}
-                          </td>
-                        </tr>
-                      {% endfor %}
-                    </tbody>
-                  </table>
-                </div>
-              {% endif %}
-              <form method="post" action="{{ url_for('profile.create_token') }}" class="card-body">
-                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                <div class="row g-2 align-items-end">
-                  <div class="col-md-6">
-                    <label class="form-label required" for="token_name">Name</label>
-                    <input type="text" id="token_name" name="name" class="form-control" maxlength="64"
-                           placeholder="terraform" required>
-                  </div>
-                  <div class="col-md-2">
-                    <label class="form-label" for="token_scope">Scope</label>
-                    <select id="token_scope" name="scope" class="form-select">
-                      <option value="read">read</option>
-                      <option value="write">write</option>
-                    </select>
-                  </div>
-                  <div class="col-md-2">
-                    <label class="form-label" for="token_days">Days</label>
-                    <input type="number" id="token_days" name="days" class="form-control" min="1"
-                           {% if api_max_days %}max="{{ api_max_days }}" placeholder="{{ api_max_days }}"{% else %}placeholder="never"{% endif %}>
-                  </div>
-                  <div class="col-md-2">
-                    <button type="submit" class="btn btn-primary w-100">Create</button>
-                  </div>
-                </div>
-                <small class="form-hint mt-2">
-                  A token acts as you, with your role and zones. Read tokens can only look.
-                </small>
-              </form>
+  {% if user.is_local %}
+    {# Opened by "Change password" above; app.js reopens it when the page is
+       reached with #change-password, so a rejected attempt lands back in it. #}
+    <div class="modal modal-blur fade" id="change-password" tabindex="-1"
+         aria-labelledby="change-password-title" aria-hidden="true">
+      <div class="modal-dialog modal-dialog-centered" role="document">
+        <form method="post" action="{{ url_for('profile.change_password') }}" class="modal-content">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <div class="modal-header">
+            <h5 class="modal-title" id="change-password-title">
+              <i class="fa-solid fa-key text-primary me-2"></i>Change password
+            </h5>
+            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+          </div>
+          <div class="modal-body">
+            <div class="mb-3">
+              <label class="form-label required" for="current_password">Current password</label>
+              <input type="password" id="current_password" name="current_password"
+                     class="form-control" autocomplete="current-password" required>
             </div>
+            <div class="mb-3">
+              <label class="form-label required" for="new_password">New password</label>
+              <input type="password" id="new_password" name="new_password" class="form-control"
+                     autocomplete="new-password" minlength="12" required>
+              <small class="form-hint">At least 12 characters.</small>
+            </div>
+            <div>
+              <label class="form-label required" for="confirm_password">Repeat new password</label>
+              <input type="password" id="confirm_password" name="confirm_password"
+                     class="form-control" autocomplete="new-password" required>
+            </div>
+          </div>
+          <div class="modal-footer">
+            <button type="button" class="btn" data-bs-dismiss="modal">Cancel</button>
+            <button type="submit" class="btn btn-primary">
+              <i class="fa-solid fa-key me-2"></i>Change password
+            </button>
+          </div>
+        </form>
       </div>
     </div>
   {% endif %}

@@ -21,7 +21,6 @@ Kubernetes secret mounts — no value ever has to appear in `docker inspect`.
 
 | Variable | Default | What it does |
 | --- | --- | --- |
-| `SITE_NAME` | `Nomina` | Shown in the header and page titles. |
 | `WEBUI_PORT` | `9191` | Host port for the panel. |
 | `DNS_PORT` | `53` | Host port for DNS. The container always serves on 53 internally. |
 | `DNS_BIND_ADDRESS` | `0.0.0.0` | Host address DNS binds to. `127.0.0.1` keeps it local. |

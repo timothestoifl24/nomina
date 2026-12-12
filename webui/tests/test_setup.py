@@ -129,14 +129,13 @@ class TestCreateAdmin:
 
 
 class TestInstanceStep:
-    def test_saves_site_name_and_nameservers(self, wizard, wizard_app):
+    def test_saves_nameservers(self, wizard, wizard_app):
         submit_admin(wizard)
         page = wizard.get("/setup/instance")
         response = wizard.post(
             "/setup/instance",
             data={
                 "csrf_token": csrf_from(page.data),
-                "site_name": "Acme DNS",
                 "nameservers": "ns1.acme.test\nns2.acme.test.",
             },
         )
@@ -144,12 +143,11 @@ class TestInstanceStep:
         assert response.headers["Location"].endswith("/setup/done")
 
         with wizard_app.test_request_context():
-            assert runtime_settings.site_name() == "Acme DNS"
             assert runtime_settings.default_nameservers() == ["ns1.acme.test.", "ns2.acme.test."]
 
         done = wizard.get("/setup/done")
         assert b"all set" in done.data
-        assert b"Acme DNS" in wizard.get("/").data
+        assert b"img/wordmark-dark.svg" in wizard.get("/").data
 
     def test_instance_step_needs_the_wizard_session(self, app, users, login):
         login("admin")

@@ -6,6 +6,7 @@ import re
 from datetime import timedelta
 
 import pytest
+from conftest import csrf_from
 
 from app.database import get_session
 from app.models import ApiToken, AuditLog, User, ZoneAccess, utcnow
@@ -461,16 +462,56 @@ class TestProfileTokens:
         assert response.headers["Cache-Control"] == "no-store"
         html = response.get_data(as_text=True)
         assert 'value="pda_' in html
-        again = client.get("/profile/").get_data(as_text=True)
+        again = client.get("/profile/tokens").get_data(as_text=True)
         assert "laptop" in again
         assert 'value="pda_' not in again
 
+    def test_tokens_have_their_own_page(self, client, login, users):
+        login("viewer")
+        profile = client.get("/profile/").get_data(as_text=True)
+        assert 'href="/profile/tokens"' in profile
+        assert 'id="token_name"' not in profile
+        assert 'id="token_name"' in client.get("/profile/tokens").get_data(as_text=True)
+
+    def test_tokens_page_is_gone_without_the_api(self, make_app):
+        from app.config import AUTH_LOCAL, ROLE_USER
+        from app.security import hash_password
+
+        app = make_app(API_ENABLED="false")
+        with app.app_context():
+            session = get_session()
+            session.add(
+                User(
+                    username="viewer",
+                    auth_source=AUTH_LOCAL,
+                    password_hash=hash_password("viewer-password-123"),
+                    role=ROLE_USER,
+                    is_active=True,
+                )
+            )
+            session.commit()
+        client = app.test_client()
+        page = client.get("/auth/login")
+        client.post(
+            "/auth/login",
+            data={
+                "username": "viewer",
+                "password": "viewer-password-123",
+                "csrf_token": csrf_from(page.data),
+            },
+        )
+        assert client.get("/profile/tokens").status_code == 404
+        assert "/profile/tokens" not in client.get("/profile/").get_data(as_text=True)
+
     def test_revoke(self, app, client, login, token, users):
         login("viewer")
-        client.post("/profile/tokens", data={"name": "old", "csrf_token": token("/profile/")})
+        client.post("/profile/tokens", data={"name": "old", "csrf_token": token("/profile/tokens")})
         with app.app_context():
             token_id = get_session().query(ApiToken).filter_by(name="old").one().id
-        client.post(f"/profile/tokens/{token_id}/revoke", data={"csrf_token": token("/profile/")})
+        response = client.post(
+            f"/profile/tokens/{token_id}/revoke", data={"csrf_token": token("/profile/tokens")}
+        )
+        assert response.headers["Location"].endswith("/profile/tokens")
         with app.app_context():
             assert get_session().get(ApiToken, token_id).revoked_at is not None
 

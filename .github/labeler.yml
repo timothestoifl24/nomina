@@ -1,0 +1,78 @@
+# Labels a pull request by the files it changes; used by .github/workflows/labeler.yml.
+# Labels listed here are removed again when the files no longer match.
+"area: web":
+  - changed-files:
+      - any-glob-to-any-file:
+          - webui/app/views/**
+          - webui/app/templates/**
+          - webui/app/static/**
+
+"area: api":
+  - changed-files:
+      - any-glob-to-any-file: webui/app/api/**
+
+"area: auth":
+  - changed-files:
+      - any-glob-to-any-file:
+          - webui/app/auth/**
+          - webui/app/security.py
+          - webui/app/views/auth_views.py
+          - webui/app/views/authproviders.py
+
+"area: dns":
+  - changed-files:
+      - any-glob-to-any-file:
+          - pdns/**
+          - recursor/**
+          - rootfs/usr/local/bin/dnsdist-start
+          - rootfs/usr/local/bin/tls-select
+          - webui/app/dnsdist*.py
+          - webui/app/pdns.py
+          - webui/app/recursor.py
+
+"area: database":
+  - changed-files:
+      - any-glob-to-any-file:
+          - schema/**
+          - webui/app/models.py
+          - webui/app/database.py
+          - rootfs/usr/local/bin/db-*
+          - rootfs/usr/local/bin/postgres-start
+
+"area: deploy":
+  - changed-files:
+      - any-glob-to-any-file:
+          - Dockerfile
+          - compose*.yml
+          - .env.example
+          - rootfs/**
+
+"area: ci":
+  - changed-files:
+      - any-glob-to-any-file: .github/**
+
+api:
+  - changed-files:
+      - any-glob-to-any-file:
+          - webui/app/api/**
+          - docs/public/openapi.json
+
+documentation:
+  - changed-files:
+      - any-glob-to-any-file:
+          - docs/**
+          - "*.md"
+
+tests:
+  - changed-files:
+      - any-glob-to-any-file: webui/tests/**
+
+# Only tooling and housekeeping files changed, nothing users would notice.
+chore:
+  - changed-files:
+      - any-glob-to-all-files:
+          - .github/**
+          - .gitignore
+          - .dockerignore
+          - docs/package.json
+          - docs/package-lock.json

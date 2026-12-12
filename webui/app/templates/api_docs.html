@@ -8,14 +8,25 @@
   {# swagger-ui-dist is vendored into the image like Tabler: no CDN, and the
      page works under the panel's script-src 'self' policy. #}
   <link rel="stylesheet" href="{{ url_for('static', filename='vendor/swagger-ui/swagger-ui.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='vendor/fontawesome/css/all.min.css') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/api-docs.css') }}">
   <link rel="icon" href="{{ url_for('static', filename='img/favicon.svg') }}" type="image/svg+xml">
 </head>
 <body>
-  <header class="api-docs-header">
-    <a href="{{ url_for('dashboard.index') }}">&larr; {{ site_name }}</a>
-    <span>Create a token on <a href="{{ url_for('profile.index') }}#api-tokens">your profile</a>,
-      then use <strong>Authorize</strong>.</span>
+  <header class="api-bar">
+    <a class="api-bar-back" href="{{ url_for('dashboard.index') }}">
+      <i class="fa-solid fa-arrow-left" aria-hidden="true"></i>Back to Nomina
+    </a>
+    <div class="api-bar-brand">
+      <img src="{{ url_for('static', filename='img/wordmark-dark.svg') }}" alt="Nomina" height="24">
+      <span class="api-bar-divider" aria-hidden="true"></span>
+      <span class="api-bar-title">REST API</span>
+    </div>
+    <p class="api-bar-hint">
+      <i class="fa-solid fa-key" aria-hidden="true"></i>
+      Create a token under <a href="{{ url_for('profile.tokens') }}">API tokens</a>,
+      then use <strong>Authorize</strong>.
+    </p>
   </header>
   <div id="swagger-ui" data-spec-url="{{ spec_url }}"></div>
   <script src="{{ url_for('static', filename='vendor/swagger-ui/swagger-ui-bundle.js') }}"></script>

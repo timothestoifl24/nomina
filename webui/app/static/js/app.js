@@ -235,4 +235,27 @@
       });
     });
   });
+
+  /* ---------------------------------------------------------------
+   * Open a modal named by the URL fragment, e.g. /profile/#change-password
+   * after a rejected attempt, so the error is shown where it was made.
+   * Clicking its own trigger keeps this independent of the Bootstrap API.
+   * ------------------------------------------------------------- */
+  var hash = window.location.hash.slice(1);
+  if (/^[A-Za-z][\w-]*$/.test(hash)) {
+    var target = document.getElementById(hash);
+    var trigger = document.querySelector('[data-bs-toggle="modal"][data-bs-target="#' + hash + '"]');
+    if (target && target.classList.contains("modal") && trigger) {
+      // The page's error messages belong to what happened in the modal: show
+      // them there rather than behind its backdrop.
+      var body = target.querySelector(".modal-body");
+      if (body) {
+        document.querySelectorAll(".page-body .alert-danger, .page-body .alert-warning")
+          .forEach(function (alert) {
+            body.insertBefore(alert, body.firstChild);
+          });
+      }
+      trigger.click();
+    }
+  }
 })();

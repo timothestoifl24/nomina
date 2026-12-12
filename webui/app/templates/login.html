@@ -11,7 +11,7 @@
   <link rel="icon" href="{{ url_for('static', filename='img/favicon.svg') }}" type="image/svg+xml">
   <link rel="alternate icon" href="{{ url_for('static', filename='img/favicon.ico') }}" sizes="48x48">
   <link rel="apple-touch-icon" href="{{ url_for('static', filename='img/apple-touch-icon.png') }}">
-  <meta name="theme-color" content="#0F172A">
+  <meta name="theme-color" content="#1B1B3A">
   <script src="{{ url_for('static', filename='vendor/tabler/tabler-theme.min.js') }}"></script>
 </head>
 <body class="brand brand-auth d-flex flex-column">
@@ -19,8 +19,9 @@
   <div class="container container-tight py-4">
 
     <div class="text-center mb-4">
-      <img src="{{ url_for('static', filename='img/logo.svg') }}" alt="" width="64" height="64" class="brand-mark brand-mark-lg mb-2">
-      <h1 class="h2 mt-2 mb-0">{{ site_name }}</h1>
+      <img src="{{ url_for('static', filename='img/wordmark-light.svg') }}" alt="Nomina" height="56" class="brand-wordmark-lg hide-theme-dark mb-3">
+      <img src="{{ url_for('static', filename='img/wordmark-dark.svg') }}" alt="Nomina" height="56" class="brand-wordmark-lg hide-theme-light mb-3">
+      <h1 class="visually-hidden">Nomina</h1>
       <p class="text-secondary">Authoritative DNS and forwarding, made simple</p>
     </div>
 

@@ -54,8 +54,8 @@ leads to the **setup wizard**:
    The token proves you are the person running the container, so nobody who
    reaches the page before you can claim the instance. It changes on every
    restart until setup is done, and is gone afterwards.
-2. **Name your instance** and set the default nameservers that pre-fill the
-   *New zone* form. Both can be changed later; *Skip* is fine.
+2. **Set the default nameservers** that pre-fill the *New zone* form. You can
+   change them later; *Skip* is fine.
 3. **Create your first zone** — or go to the dashboard and look around first.
 
 Once the administrator exists, `/setup` answers *404* for good.
@@ -112,7 +112,6 @@ Everything lives in an optional `.env` next to `compose.yml`;
 documents every key. The values most people change first:
 
 ```bash
-SITE_NAME=DNS at example.com
 WEBUI_PORT=9191
 # Pre-fills the "new zone" form.
 DEFAULT_NAMESERVERS=ns1.example.com,ns2.example.com
