@@ -1,0 +1,117 @@
+{% extends "traffic/_layout.html" %}
+{% block title %}Traffic · {{ site_name }}{% endblock %}
+{% block traffic %}
+  {% if error %}
+    <div class="alert alert-danger"><h4 class="alert-title">dnsdist is not answering</h4>
+      <div class="text-secondary">{{ error }}</div></div>
+  {% endif %}
+
+  <div class="row row-deck row-cards mb-3">
+    {% for label, icon, value in [
+      ('Queries', 'fa-solid fa-arrow-right-to-bracket', stats.get('queries')),
+      ('Responses', 'fa-solid fa-arrow-right-from-bracket', stats.get('responses')),
+      ('Cache hit rate', 'fa-solid fa-bolt', (cache_rate ~ ' %') if cache_rate is not none else '—'),
+      ('Avg latency', 'fa-solid fa-stopwatch', ((stats.get('latency-avg1000') or 0) / 1000) | round(2) ~ ' ms'),
+      ('Dropped by rules', 'fa-solid fa-ban', stats.get('rule-drop')),
+      ('Dynamic blocks', 'fa-solid fa-hand', dynblocks | length),
+    ] %}
+      <div class="col-6 col-lg-2">
+        <div class="card stat-tile"><div class="card-body">
+          <div class="stat-label"><i class="{{ icon }} me-1"></i>{{ label }}</div>
+          <div class="stat-value">{{ value if value is not none else '—' }}</div>
+        </div></div>
+      </div>
+    {% endfor %}
+  </div>
+
+  <div class="row row-cards">
+    <div class="col-lg-7">
+      <div class="card mb-3">
+        <div class="card-header"><h3 class="card-title"><i class="fa-solid fa-server me-2"></i>Backends</h3>
+          <div class="card-actions"><a href="{{ url_for('traffic.pools') }}" class="btn btn-sm">Load balancing</a></div></div>
+        <div class="table-responsive">
+          <table class="table card-table table-vcenter">
+            <thead><tr><th>Name</th><th>Address</th><th>Pools</th><th>State</th><th class="text-end">Queries</th><th class="text-end">Latency</th></tr></thead>
+            <tbody>
+              {% for s in servers %}
+                <tr>
+                  <td>{{ s.name }}</td>
+                  <td class="font-monospace">{{ s.address }}</td>
+                  <td>{{ s.pools | join(', ') }}</td>
+                  <td>
+                    {% set up = s.state | lower == 'up' %}
+                    <span class="badge {{ 'bg-success-lt' if up else 'bg-danger-lt' }}">
+                      <i class="fa-solid {{ 'fa-circle-check' if up else 'fa-circle-xmark' }} me-1"></i>{{ s.state }}</span>
+                  </td>
+                  <td class="text-end">{{ s.queries }}</td>
+                  <td class="text-end">{{ ((s.latency or 0) | round(1)) }} ms</td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card mb-3">
+        <div class="card-header"><h3 class="card-title"><i class="fa-solid fa-plug me-2"></i>Listeners</h3></div>
+        <div class="table-responsive">
+          <table class="table card-table table-vcenter">
+            <thead><tr><th>Type</th><th>Address</th><th class="text-end">Queries</th></tr></thead>
+            <tbody>
+              {% for f in frontends %}
+                <tr><td><span class="badge bg-blue-lt">{{ f.type }}</span></td>
+                  <td class="font-monospace">{{ f.address }}</td><td class="text-end">{{ f.queries }}</td></tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <div class="col-lg-5">
+      <div class="card mb-3">
+        <div class="card-header"><h3 class="card-title"><i class="fa-solid fa-ranking-star me-2"></i>Live</h3></div>
+        <div class="card-body">
+          <div class="btn-list mb-2" role="group" aria-label="Live views">
+            {% for view, label in [('clients','Top clients'),('queries','Top names'),('responses','Top NXDOMAIN'),('servfail','Top SERVFAIL'),('slow','Slowest'),('bandwidth','Bandwidth')] %}
+              <button type="button" class="btn btn-sm" data-console-view="{{ url_for('traffic.console_view', view=view) }}">{{ label }}</button>
+            {% endfor %}
+          </div>
+          <form class="input-group input-group-sm mb-2" data-console-search="{{ url_for('traffic.console_view', view='search') }}">
+            <input type="text" class="form-control" name="q" placeholder="Search recent queries: name, client or network">
+            <button class="btn" type="submit"><i class="fa-solid fa-magnifying-glass"></i></button>
+          </form>
+          <pre class="mb-0 small" id="console-output" style="max-height: 22rem; overflow: auto;">Pick a view above.</pre>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header"><h3 class="card-title"><i class="fa-solid fa-hand me-2"></i>Dynamic blocks</h3>
+          <div class="card-actions"><a href="{{ url_for('traffic.protection') }}" class="btn btn-sm">Settings</a></div></div>
+        {% if dynblocks %}
+          <div class="table-responsive"><table class="table card-table table-vcenter">
+            <thead><tr><th>Client</th><th>Reason</th><th class="text-end">Seconds left</th></tr></thead>
+            <tbody>{% for net, b in dynblocks.items() %}
+              <tr><td class="font-monospace">{{ net }}</td><td>{{ b.reason }}</td><td class="text-end">{{ b.seconds }}</td></tr>
+            {% endfor %}</tbody></table></div>
+        {% else %}
+          <div class="card-body text-secondary">Nobody is blocked right now.</div>
+        {% endif %}
+        {% if current_user.is_admin %}
+          <div class="card-footer d-flex flex-wrap gap-2 align-items-end">
+            <form method="post" action="{{ url_for('traffic.add_dynblock') }}" class="d-flex gap-2 flex-fill">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <input class="form-control form-control-sm font-monospace" name="network" placeholder="203.0.113.7 or 203.0.113.0/24" required>
+              <input class="form-control form-control-sm" style="max-width: 7rem" name="seconds" value="3600" aria-label="Seconds">
+              <button class="btn btn-sm btn-danger"><i class="fa-solid fa-ban me-1"></i>Block</button>
+            </form>
+            <form method="post" action="{{ url_for('traffic.clear_dynblocks') }}">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <button class="btn btn-sm"><i class="fa-solid fa-broom me-1"></i>Clear all</button>
+            </form>
+          </div>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+{% endblock %}

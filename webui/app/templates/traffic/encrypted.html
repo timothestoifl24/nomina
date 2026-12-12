@@ -1,0 +1,47 @@
+{% extends "traffic/_layout.html" %}
+{% block title %}Encrypted DNS · {{ site_name }}{% endblock %}
+{% block traffic %}
+  <div class="row row-cards">
+    <div class="col-lg-6">
+      <div class="card mb-3"><div class="card-header"><div><h3 class="card-title"><i class="fa-solid fa-plug me-2"></i>Listeners</h3>
+        <p class="card-subtitle">Switched on with environment variables, because they bind ports at start-up. Publish them with <code>compose.encrypted-dns.yml</code>.</p></div></div>
+        <div class="table-responsive"><table class="table card-table table-vcenter">
+          <thead><tr><th>Transport</th><th>Inside the container</th><th>Variable</th></tr></thead>
+          <tbody>{% for l in listeners %}
+            <tr><td><i class="fa-solid {{ 'fa-circle-check text-success' if l.on else 'fa-circle text-secondary' }} me-2"></i>{{ l.label }}</td>
+              <td class="font-monospace">{{ l.listen if l.on else '—' }}{% if l.on and l.label == 'DNS over HTTPS' %}<span class="text-secondary">{{ doh_paths }}</span>{% endif %}</td>
+              <td><code>{{ l.var }}=true</code></td></tr>
+          {% endfor %}</tbody></table></div></div>
+
+      {% if stamp %}
+        <div class="card mb-3"><div class="card-header"><h3 class="card-title"><i class="fa-solid fa-key me-2"></i>DNSCrypt stamp</h3></div>
+          <div class="card-body"><p class="text-secondary">Import this into dnscrypt-proxy or any DNS-stamp client. It assumes clients reach this server at <code>{{ request.host.split(':')[0] }}</code>; append <code>?host=your.public.name</code> to this page for another.</p>
+            <div class="d-flex gap-2"><code class="text-break flex-fill">{{ stamp }}</code>
+              <button type="button" class="btn btn-sm btn-copy" data-copy="{{ stamp }}" aria-label="Copy"><i class="fa-regular fa-copy"></i></button></div></div></div>
+      {% endif %}
+    </div>
+
+    <div class="col-lg-6">
+      <div class="card mb-3"><div class="card-header"><h3 class="card-title"><i class="fa-solid fa-certificate me-2"></i>Certificate</h3>
+        <div class="card-actions"><span class="badge {{ 'bg-success-lt' if source in ('own', 'acme') else 'bg-warning-lt' }}">{{ {'own': 'your certificate', 'acme': "Let's Encrypt (ACME)", 'self-signed': 'self-signed'}.get(source, source or 'none') }}</span></div></div>
+        <div class="card-body">
+          {% if cert.error %}<p class="text-danger mb-0">{{ cert.error }}</p>{% else %}
+            <dl class="row mb-0">
+              <dt class="col-4">Subject</dt><dd class="col-8 font-monospace">{{ cert.subject }}</dd>
+              <dt class="col-4">Names</dt><dd class="col-8 font-monospace">{{ cert.names | join(', ') }}</dd>
+              <dt class="col-4">Issuer</dt><dd class="col-8">{{ cert.issuer }}</dd>
+              <dt class="col-4">Expires</dt><dd class="col-8">{{ cert.expires | datetime if cert.expires else '?' }}{% if cert.days is not none %} <span class="badge {{ 'bg-danger-lt' if cert.days < 14 else 'bg-success-lt' }}">{{ cert.days }} days</span>{% endif %}</dd>
+            </dl>
+          {% endif %}
+          {% if source == 'self-signed' %}<p class="text-secondary mt-3 mb-0">Clients must trust or pin a self-signed certificate. For a real one, set <code>ACME_DOMAINS</code> and <code>ACME_EMAIL</code> (Let's Encrypt, DNS-01 through this server by default), or mount your own with <code>DNSDIST_TLS_CERT_FILE</code> / <code>DNSDIST_TLS_KEY_FILE</code>.</p>{% endif %}
+        </div></div>
+
+      <div class="card"><div class="card-header"><h3 class="card-title"><i class="fa-solid fa-robot me-2"></i>ACME</h3>
+        {% if acme_domains and current_user.is_admin %}<div class="card-actions"><form method="post"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn btn-sm"><i class="fa-solid fa-rotate me-1"></i>Renew now</button></form></div>{% endif %}</div>
+        <div class="card-body">
+          {% if acme_domains %}<p>Domains <code>{{ acme_domains }}</code>, challenge <b>{{ acme_challenge }}</b>.</p>{% endif %}
+          <pre class="small mb-0" style="max-height: 18rem; overflow: auto;">{{ acme_log or 'No ACME activity yet.' }}</pre>
+        </div></div>
+    </div>
+  </div>
+{% endblock %}

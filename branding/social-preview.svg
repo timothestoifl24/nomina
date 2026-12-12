@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 640" width="1280" height="640">
+  <defs>
+    <linearGradient id="g" x1="0" y1="0" x2="64" y2="64" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#7678ED"/><stop offset="1" stop-color="#3D348B"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#3D348B" stop-opacity=".55"/><stop offset="1" stop-color="#15152E" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="1280" height="640" fill="#15152E"/>
+  <circle cx="1000" cy="320" r="300" fill="url(#glow)"/>
+  <g transform="translate(860 180) scale(4.375)">
+    <rect width="64" height="64" rx="15" fill="url(#g)"/>
+    <path d="M32 22v8M32 30 18.5 44M32 30v14M32 30l13.5 14" fill="none" stroke="#fff" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>
+    <circle cx="18" cy="46" r="5" fill="#fff"/><circle cx="32" cy="46" r="5" fill="#fff"/><circle cx="46" cy="46" r="5" fill="#fff"/>
+    <circle cx="32" cy="16.5" r="7" fill="#F7B801" stroke="#fff" stroke-width="3.5"/>
+  </g>
+  <text x="96" y="270" font-family="Inter, Helvetica, Arial, sans-serif" font-size="84" font-weight="700" fill="#F5F3FF">Nomina</text>
+  <text x="96" y="350" font-family="Inter, Helvetica, Arial, sans-serif" font-size="40" font-weight="500" fill="#F8FAFC">Authoritative DNS and forwarding</text>
+  <text x="96" y="400" font-family="Inter, Helvetica, Arial, sans-serif" font-size="40" font-weight="500" fill="#F8FAFC">with a friendly admin panel</text>
+  <text x="96" y="500" font-family="'JetBrains Mono', Menlo, monospace" font-size="28" fill="#94A3B8">docker compose up -d</text>
+  <text x="96" y="560" font-family="Inter, Helvetica, Arial, sans-serif" font-size="24" fill="#64748B">nomina.timothestoifl24.dev</text>
+</svg>

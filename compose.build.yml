@@ -1,0 +1,10 @@
+# Build the image from this checkout instead of pulling it.
+#
+#   docker compose -f compose.yml -f compose.build.yml up -d --build
+#   podman compose -f compose.yml -f compose.build.yml up -d --build
+
+services:
+  app:
+    image: localhost/powerdns:dev
+    build:
+      context: .

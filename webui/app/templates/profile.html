@@ -1,0 +1,245 @@
+{% extends "base.html" %}
+{% block title %}My profile · {{ site_name }}{% endblock %}
+{% block header_pretitle %}Account{% endblock %}
+{% block header_title %}My profile{% endblock %}
+
+{% block content %}
+  <div class="row row-cards">
+    <div class="col-lg-6">
+      <form method="post" action="{{ url_for('profile.update') }}" class="card">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <div class="card-header"><h3 class="card-title">Details</h3></div>
+        <div class="card-body">
+          <div class="mb-3">
+            <label class="form-label" for="username">Username</label>
+            <input type="text" id="username" class="form-control" value="{{ user.username }}"
+                   disabled>
+          </div>
+
+          {% if user.is_local %}
+            <div class="mb-3">
+              <label class="form-label" for="display_name">Display name</label>
+              <input type="text" id="display_name" name="display_name" class="form-control"
+                     value="{{ user.display_name }}">
+            </div>
+            <div class="mb-0">
+              <label class="form-label" for="email">E-mail</label>
+              <input type="email" id="email" name="email" class="form-control"
+                     value="{{ user.email }}">
+            </div>
+          {% else %}
+            <div class="alert alert-info mb-0" role="alert">
+              <i class="fa-solid fa-circle-info me-2"></i>
+              You sign in through <strong>{{ user.auth_provider or user.auth_source }}</strong>.
+              Your name, e-mail address and role are refreshed from there each time you
+              sign in.
+            </div>
+          {% endif %}
+        </div>
+        {% if user.is_local %}
+          <div class="card-footer text-end">
+            <button type="submit" class="btn btn-primary">
+              <i class="fa-solid fa-floppy-disk me-2"></i>Save
+            </button>
+          </div>
+        {% endif %}
+      </form>
+
+      {% if user.is_local %}
+        <form method="post" action="{{ url_for('profile.change_password') }}" class="card mt-3">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <div class="card-header"><h3 class="card-title">Change password</h3></div>
+          <div class="card-body">
+            <div class="mb-3">
+              <label class="form-label required" for="current_password">Current password</label>
+              <input type="password" id="current_password" name="current_password"
+                     class="form-control" autocomplete="current-password" required>
+            </div>
+            <div class="row g-3">
+              <div class="col-md-6">
+                <label class="form-label required" for="new_password">New password</label>
+                <input type="password" id="new_password" name="new_password" class="form-control"
+                       autocomplete="new-password" required>
+                <small class="form-hint">At least 12 characters.</small>
+              </div>
+              <div class="col-md-6">
+                <label class="form-label required" for="confirm_password">Confirm</label>
+                <input type="password" id="confirm_password" name="confirm_password"
+                       class="form-control" autocomplete="new-password" required>
+              </div>
+            </div>
+          </div>
+          <div class="card-footer text-end">
+            <button type="submit" class="btn btn-primary">
+              <i class="fa-solid fa-key me-2"></i>Change password
+            </button>
+          </div>
+        </form>
+      {% endif %}
+    </div>
+
+    <div class="col-lg-6">
+      <div class="card">
+        <div class="card-header"><h3 class="card-title">Access</h3></div>
+        <div class="card-body">
+          <dl class="row mb-0">
+            <dt class="col-5 text-secondary">Role</dt>
+            <dd class="col-7">
+              <span class="badge bg-blue-lt">{{ user.role }}</span>
+            </dd>
+            <dt class="col-5 text-secondary">Sign-in method</dt>
+            <dd class="col-7">{{ user.auth_provider or user.auth_source }}</dd>
+            <dt class="col-5 text-secondary">Zones</dt>
+            <dd class="col-7">
+              {% if user.is_operator %}
+                every zone
+              {% elif user.granted_zones %}
+                <div class="font-monospace small">
+                  {% for zone in user.granted_zones %}<div>{{ zone }}</div>{% endfor %}
+                </div>
+              {% else %}
+                <span class="text-secondary">none granted yet</span>
+              {% endif %}
+            </dd>
+            <dt class="col-5 text-secondary">Member since</dt>
+            <dd class="col-7">{{ user.created_at | datetime }}</dd>
+          </dl>
+        </div>
+      </div>
+
+      <div class="card mt-3">
+        <div class="card-header"><h3 class="card-title">Your recent activity</h3></div>
+        {% if history %}
+          <div class="table-responsive">
+            <table class="table card-table table-vcenter">
+              <tbody>
+                {% for entry in history %}
+                  <tr>
+                    <td class="text-secondary text-nowrap small">
+                      {{ entry.created_at | datetime }}
+                    </td>
+                    <td>
+                      <span class="badge {{ 'bg-secondary-lt' if entry.success else 'bg-red-lt' }}">
+                        {{ entry.action }}
+                      </span>
+                      {% if entry.target %}
+                        <div class="font-monospace small text-break mt-1">{{ entry.target }}</div>
+                      {% endif %}
+                    </td>
+                  </tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+        {% else %}
+          <div class="card-body text-secondary">Nothing recorded yet.</div>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+
+  {% if api_enabled %}
+    <div class="row row-cards mt-1">
+      <div class="col-12">
+            <div class="card" id="api-tokens">
+              <div class="card-header">
+                <h3 class="card-title">API tokens</h3>
+                {% if api_docs_enabled %}
+                  <div class="card-actions">
+                    <a href="{{ url_for('api_docs_ui.index') }}" class="btn btn-sm">
+                      <i class="fa-solid fa-book me-2"></i>API reference
+                    </a>
+                  </div>
+                {% endif %}
+              </div>
+              {% if new_token %}
+                <div class="card-body border-bottom">
+                  <div class="alert alert-success mb-0 d-block" role="alert">
+                    <div class="mb-2">
+                      <i class="fa-solid fa-circle-check me-2"></i>Token
+                      <strong>{{ new_token_name }}</strong> created. Copy it now: it is not shown
+                      again.
+                    </div>
+                    <input type="text" class="form-control font-monospace" value="{{ new_token }}"
+                           readonly aria-label="New API token" autocomplete="off" spellcheck="false">
+                    <small class="form-hint mt-2">
+                      Send it as <code>Authorization: Bearer {{ new_token[:12] }}…</code>
+                    </small>
+                  </div>
+                </div>
+              {% endif %}
+              {% if tokens %}
+                <div class="table-responsive">
+                  <table class="table card-table table-vcenter">
+                    <thead>
+                      <tr><th>Name</th><th>Scope</th><th>Expires</th><th>Last used</th><th></th></tr>
+                    </thead>
+                    <tbody>
+                      {% for token in tokens %}
+                        <tr class="{{ '' if token.active else 'text-secondary' }}">
+                          <td>
+                            {{ token.name }}
+                            <div class="font-monospace small text-secondary">{{ token.prefix }}…</div>
+                          </td>
+                          <td>
+                            <span class="badge {{ 'bg-orange-lt' if token.scope == 'write' else 'bg-blue-lt' }}">
+                              {{ token.scope }}
+                            </span>
+                          </td>
+                          <td class="small text-nowrap">
+                            {% if token.revoked_at %}revoked
+                            {% elif token.expired %}expired
+                            {% elif token.expires_at %}{{ token.expires_at.strftime('%Y-%m-%d') }}
+                            {% else %}never{% endif %}
+                          </td>
+                          <td class="small text-nowrap">
+                            {{ token.last_used_at | datetime if token.last_used_at else 'never' }}
+                          </td>
+                          <td class="text-end">
+                            {% if token.active %}
+                              <form method="post" class="d-inline"
+                                    action="{{ url_for('profile.revoke_token', token_id=token.id) }}">
+                                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                <button type="submit" class="btn btn-sm btn-ghost-danger">Revoke</button>
+                              </form>
+                            {% endif %}
+                          </td>
+                        </tr>
+                      {% endfor %}
+                    </tbody>
+                  </table>
+                </div>
+              {% endif %}
+              <form method="post" action="{{ url_for('profile.create_token') }}" class="card-body">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <div class="row g-2 align-items-end">
+                  <div class="col-md-6">
+                    <label class="form-label required" for="token_name">Name</label>
+                    <input type="text" id="token_name" name="name" class="form-control" maxlength="64"
+                           placeholder="terraform" required>
+                  </div>
+                  <div class="col-md-2">
+                    <label class="form-label" for="token_scope">Scope</label>
+                    <select id="token_scope" name="scope" class="form-select">
+                      <option value="read">read</option>
+                      <option value="write">write</option>
+                    </select>
+                  </div>
+                  <div class="col-md-2">
+                    <label class="form-label" for="token_days">Days</label>
+                    <input type="number" id="token_days" name="days" class="form-control" min="1"
+                           {% if api_max_days %}max="{{ api_max_days }}" placeholder="{{ api_max_days }}"{% else %}placeholder="never"{% endif %}>
+                  </div>
+                  <div class="col-md-2">
+                    <button type="submit" class="btn btn-primary w-100">Create</button>
+                  </div>
+                </div>
+                <small class="form-hint mt-2">
+                  A token acts as you, with your role and zones. Read tokens can only look.
+                </small>
+              </form>
+            </div>
+      </div>
+    </div>
+  {% endif %}
+{% endblock %}

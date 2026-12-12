@@ -1,0 +1,19 @@
+{% extends "setup/_layout.html" %}
+{% block card %}
+  <div class="text-center">
+    <span class="avatar avatar-xl bg-success-lt mb-3"><i class="fa-solid fa-circle-check fa-2x"></i></span>
+    <h2 class="h3 mb-1">You're all set</h2>
+    <p class="text-secondary mb-4">
+      Create your first zone now, or look around first.
+      DNS answers on port 53 of this host.
+    </p>
+  </div>
+  <div class="d-grid gap-2">
+    <a href="{{ url_for('zones.create') }}" class="btn btn-primary">
+      <i class="fa-solid fa-plus me-2"></i>Create your first zone
+    </a>
+    <a href="{{ url_for('dashboard.index') }}" class="btn btn-ghost-secondary">
+      <i class="fa-solid fa-gauge-high me-2"></i>Go to the dashboard
+    </a>
+  </div>
+{% endblock %}

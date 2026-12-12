@@ -1,0 +1,4 @@
+#!/bin/sh
+# dnsdist on :53, the front door: routes recursive queries from allowed
+# networks to the recursor and everything else to the authoritative server.
+exec /usr/local/bin/dnsdist-start

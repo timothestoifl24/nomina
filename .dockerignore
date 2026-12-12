@@ -1,0 +1,15 @@
+# The app image is built from the repository root; send only what it uses.
+*
+!webui/app
+!webui/wsgi.py
+!webui/gunicorn.conf.py
+!webui/entrypoint.sh
+!webui/requirements.txt
+!pdns/entrypoint.sh
+!pdns/pdns.conf.template
+!recursor/entrypoint.sh
+!recursor/recursor.yml.template
+!rootfs
+!schema/powerdns.sql
+webui/app/static/vendor
+**/__pycache__

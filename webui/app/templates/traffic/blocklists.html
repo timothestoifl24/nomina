@@ -1,0 +1,62 @@
+{% extends "traffic/_layout.html" %}
+{% from "traffic/_macros.html" import post_button, readonly_note with context %}
+{% block title %}Blocklists · {{ site_name }}{% endblock %}
+{% block traffic %}
+  {{ readonly_note() }}
+  <p class="text-secondary">
+    A name on a blocklist — or any name below it — gets the list's answer instead of a real one.
+    Allow-lists win over blocklists. Lists can be typed in or fetched from a URL (plain domains,
+    hosts files or Adblock-style <code>||domain^</code>) and refreshed on a schedule; they are
+    compiled to CDB files, so lists with millions of names stay fast.
+  </p>
+  <div class="card mb-3">
+    {% if items %}
+      <div class="table-responsive"><table class="table card-table table-vcenter">
+        <thead><tr><th>List</th><th>Source</th><th class="text-end">Names</th><th>Answer</th><th>Updated</th><th></th></tr></thead>
+        <tbody>{% for b in items %}
+          <tr class="{{ 'text-secondary' if not b.enabled }}">
+            <td><span class="badge {{ 'bg-success-lt' if b.kind == 'allow' else 'bg-danger-lt' }} me-2">{{ b.kind }}</span>{{ b.name }}</td>
+            <td>{% if b.source == 'url' %}<span class="font-monospace small text-break">{{ b.url }}</span><div class="small text-secondary">every {{ b.refresh_hours }} h, {{ b.list_format }}</div>{% else %}typed in{% endif %}
+              {% if b.last_error %}<div class="small text-danger"><i class="fa-solid fa-triangle-exclamation me-1"></i>{{ b.last_error }}</div>{% endif %}</td>
+            <td class="text-end">{{ '{:,}'.format(b.entry_count) }}</td>
+            <td>{{ '—' if b.kind == 'allow' else actions[b.action] }}{% if b.action == 'spoof' %} <code>{{ b.action_value or '0.0.0.0' }}</code>{% endif %}</td>
+            <td class="small text-secondary">{{ b.last_fetched_at | datetime if b.last_fetched_at else '—' }}</td>
+            <td class="text-end text-nowrap">{% if current_user.is_admin %}
+              {{ post_button(url_for('traffic.blocklist_op', item_id=b.id, op='refresh'), 'Refresh now', 'fa-solid fa-rotate') }}
+              <a class="btn btn-sm btn-ghost-secondary" href="{{ url_for('traffic.blocklists', edit=b.id) }}#list-form" aria-label="Edit"><i class="fa-solid fa-pen"></i></a>
+              {{ post_button(url_for('traffic.blocklist_op', item_id=b.id, op='toggle'), 'Enable or disable', 'fa-solid fa-power-off') }}
+              {{ post_button(url_for('traffic.blocklist_op', item_id=b.id, op='delete'), 'Delete', 'fa-solid fa-trash-can', 'btn-ghost-danger', 'Delete ' ~ b.name ~ '?') }}
+            {% endif %}</td>
+          </tr>{% endfor %}</tbody></table></div>
+    {% else %}
+      <div class="card-body"><div class="empty"><div class="empty-icon"><i class="fa-solid fa-ban fa-2x"></i></div>
+        <p class="empty-title">No blocklists yet</p>
+        <p class="empty-subtitle text-secondary">Add a list of ad, tracker or malware domains — or block a handful of names by hand.</p></div></div>
+    {% endif %}
+  </div>
+
+  {% if current_user.is_admin %}
+    <div class="card" id="list-form">
+      <div class="card-header"><h3 class="card-title"><i class="fa-solid {{ 'fa-pen' if edit else 'fa-plus' }} me-2"></i>{{ 'Edit ' ~ edit.name if edit else 'New list' }}</h3></div>
+      <div class="card-body">
+        <form method="post" action="{{ url_for('traffic.save_blocklist') }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          {% if edit %}<input type="hidden" name="id" value="{{ edit.id }}"><input type="hidden" name="enabled" value="{{ '1' if edit.enabled }}">{% endif %}
+          <div class="row g-2">
+            <div class="col-md-4"><label class="form-label required">Name</label><input class="form-control" name="name" value="{{ edit.name if edit }}" placeholder="ads-and-trackers" required></div>
+            <div class="col-md-2"><label class="form-label">Kind</label><select class="form-select" name="kind"><option value="block">block</option><option value="allow" {{ 'selected' if edit and edit.kind == 'allow' }}>allow</option></select></div>
+            <div class="col-md-3"><label class="form-label">Answer with</label><select class="form-select" name="action">{% for k, l in actions.items() %}<option value="{{ k }}" {{ 'selected' if edit and edit.action == k }}>{{ l }}</option>{% endfor %}</select></div>
+            <div class="col-md-3"><label class="form-label">Sinkhole address</label><input class="form-control font-monospace" name="action_value" value="{{ edit.action_value if edit }}" placeholder="0.0.0.0"></div>
+            <div class="col-md-2"><label class="form-label">Source</label><select class="form-select" name="source"><option value="inline">typed in</option><option value="url" {{ 'selected' if edit and edit.source == 'url' }}>URL</option></select></div>
+            <div class="col-md-2"><label class="form-label">Format</label><select class="form-select" name="list_format">{% for f in ['domains','hosts','adblock'] %}<option {{ 'selected' if edit and edit.list_format == f }}>{{ f }}</option>{% endfor %}</select></div>
+            <div class="col-md-6"><label class="form-label">URL</label><input class="form-control font-monospace" name="url" value="{{ edit.url if edit }}" placeholder="https://example.org/hosts.txt"></div>
+            <div class="col-md-2"><label class="form-label">Refresh, hours</label><input class="form-control" name="refresh_hours" value="{{ edit.refresh_hours if edit else 24 }}"></div>
+            <div class="col-12"><label class="form-label">Names (typed-in lists)</label>
+              <textarea class="form-control font-monospace" name="entries" rows="5" placeholder="ads.example.com&#10;tracker.example.net">{{ edit.entries if edit }}</textarea></div>
+          </div>
+          <button class="btn btn-primary mt-3"><i class="fa-solid fa-floppy-disk me-1"></i>{{ 'Save list' if edit else 'Add list' }}</button>
+        </form>
+      </div>
+    </div>
+  {% endif %}
+{% endblock %}

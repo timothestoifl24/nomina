@@ -1,0 +1,66 @@
+{% extends "setup/_layout.html" %}
+{% block card %}
+  <h2 class="h3 mb-1"><i class="fa-solid fa-user-shield text-primary me-2"></i>Create your administrator</h2>
+  <p class="text-secondary mb-4">This account can manage everything, including other users and sign-in providers.</p>
+
+  <form method="post" action="{{ url_for('setup.admin') }}" autocomplete="off" novalidate>
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+    <div class="mb-3">
+      <label class="form-label required" for="setup_token">Setup token</label>
+      <div class="input-icon">
+        <span class="input-icon-addon"><i class="fa-solid fa-key"></i></span>
+        <input type="text" id="setup_token" name="setup_token" class="form-control font-monospace"
+               placeholder="from the container log" autocomplete="off" spellcheck="false" required autofocus>
+      </div>
+      <div class="form-hint">
+        Printed in the log when the container starts:
+        <code>docker compose logs app | grep -A2 "setup token"</code>
+      </div>
+    </div>
+
+    <div class="mb-3">
+      <label class="form-label required" for="username">Username</label>
+      <input type="text" id="username" name="username" class="form-control"
+             value="{{ form.username }}" autocomplete="username" required>
+    </div>
+
+    <div class="row g-2 mb-3">
+      <div class="col-sm-6">
+        <label class="form-label" for="display_name">Display name</label>
+        <input type="text" id="display_name" name="display_name" class="form-control"
+               value="{{ form.display_name }}" placeholder="Jane Doe" autocomplete="name">
+      </div>
+      <div class="col-sm-6">
+        <label class="form-label" for="email">Email</label>
+        <input type="email" id="email" name="email" class="form-control"
+               value="{{ form.email }}" placeholder="jane@example.com" autocomplete="email">
+      </div>
+    </div>
+
+    <div class="mb-3">
+      <label class="form-label required" for="password">Password</label>
+      <div class="input-group input-group-flat">
+        <input type="password" id="password" name="password" class="form-control"
+               autocomplete="new-password" minlength="12" required>
+        <span class="input-group-text">
+          <button type="button" class="btn btn-link link-secondary p-0 border-0 bg-transparent"
+                  data-password-toggle="password" title="Show password" aria-label="Show password">
+            <i class="fa-regular fa-eye"></i>
+          </button>
+        </span>
+      </div>
+      <div class="form-hint">At least 12 characters.</div>
+    </div>
+
+    <div class="mb-4">
+      <label class="form-label required" for="password_confirm">Repeat password</label>
+      <input type="password" id="password_confirm" name="password_confirm" class="form-control"
+             autocomplete="new-password" minlength="12" required>
+    </div>
+
+    <button type="submit" class="btn btn-primary w-100">
+      Create administrator<i class="fa-solid fa-arrow-right ms-2"></i>
+    </button>
+  </form>
+{% endblock %}

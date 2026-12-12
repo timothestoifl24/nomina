@@ -1,0 +1,4 @@
+#!/bin/sh
+# Background work for the panel: scheduled blocklist refreshes.
+cd /app || exit 1
+exec /command/s6-env HOME=/home/webui /command/s6-setuidgid webui python -m app.cli jobs

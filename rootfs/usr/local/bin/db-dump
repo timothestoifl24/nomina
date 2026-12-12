@@ -1,0 +1,28 @@
+#!/bin/bash
+# Dumps the stack's database to stdout, the same way in either DB_MODE:
+#
+#   docker compose exec -T app db-dump > pdns-$(date +%F).sql
+#   docker compose exec -T app db-dump | gzip > pdns-$(date +%F).sql.gz
+#
+# Embedded database: as the postgres superuser over the unix socket, so the
+# dump carries every object's ownership and restores 1:1 -- including into a
+# fresh container through /var/lib/powerdns/import. External database: as
+# DB_ADMIN_USER when set, otherwise as the PowerDNS role, which can read its
+# own schema only (dump the panel's with DB_ADMIN_USER or your own tooling).
+# Extra arguments go to pg_dump, e.g. `db-dump --schema=public`.
+set -euo pipefail
+export DB_LOG_TAG=db-dump
+# shellcheck source=/dev/null
+. /usr/local/bin/db-env
+
+if [ "$DB_MODE" = internal ]; then
+  exec runuser -u postgres -- pg_dump -h /var/run/postgresql -p "$DB_PORT" -d "$DB_NAME" \
+    --clean --if-exists "$@"
+fi
+if [ "$DB_HAS_ADMIN" = true ]; then
+  PGPASSWORD="$(db_secret DB_ADMIN_PASSWORD)" exec pg_dump -h "$DB_HOST" -p "$DB_PORT" \
+    -U "$DB_ADMIN_USER" -d "$DB_NAME" --clean --if-exists "$@"
+fi
+db_log "no DB_ADMIN_USER: dumping as '${PDNS_DB_USER}', which covers the PowerDNS schema only"
+PGPASSWORD="$(db_secret PDNS_GPGSQL_PASSWORD)" exec pg_dump -h "$DB_HOST" -p "$DB_PORT" \
+  -U "$PDNS_DB_USER" -d "$DB_NAME" --schema=public --clean --if-exists "$@"

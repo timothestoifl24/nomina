@@ -1,0 +1,8 @@
+#!/bin/sh
+# PowerDNS Recursor, behind dnsdist on a loopback-only port. dnsdist talks to
+# it from 127.0.0.2 with a PROXY protocol header carrying the real client
+# address, so RECURSOR_ALLOW_FROM still applies to the actual client.
+export RECURSOR_LOCAL_ADDRESS=127.0.0.1
+export RECURSOR_LOCAL_PORT="${RECURSOR_INTERNAL_PORT:-5301}"
+export RECURSOR_PROXY_PROTOCOL_FROM=127.0.0.2
+exec /usr/local/bin/recursor-start

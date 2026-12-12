@@ -1,0 +1,86 @@
+{% extends "traffic/_layout.html" %}
+{% from "traffic/_macros.html" import post_button, readonly_note with context %}
+{% block title %}Rules · {{ site_name }}{% endblock %}
+{% block traffic %}
+  {{ readonly_note() }}
+  <p class="text-secondary">
+    Query rules run in order before blocklists and routing; the first rule whose action answers
+    or routes the query ends the list (tag, log and allow carry on). Response rules run on answers
+    on their way back. Every change is validated by dnsdist before it is applied.
+  </p>
+
+  {% for title, items, direction in [('Query rules', query_rules, 'query'), ('Response rules', response_rules, 'response')] %}
+    {% set actions = query_actions if direction == 'query' else response_actions %}
+    {% set matches = query_matches if direction == 'query' else response_matches %}
+    <div class="card mb-3">
+      <div class="card-header"><h3 class="card-title"><i class="fa-solid fa-filter me-2"></i>{{ title }}</h3></div>
+      {% if items %}
+        <div class="table-responsive"><table class="table card-table table-vcenter">
+          <thead><tr><th>#</th><th>When</th><th>Then</th><th>Note</th><th></th></tr></thead>
+          <tbody>
+            {% for r in items %}
+              <tr class="{{ 'text-secondary text-decoration-line-through' if not r.enabled }}">
+                <td>{{ loop.index }}</td>
+                <td>{% for m in r.matches %}<div><span class="text-secondary">{{ matches.get(m.type, m.type) }}</span>{% if m.value %} <code>{{ m.value }}</code>{% endif %}</div>{% else %}<span class="text-secondary">every {{ direction }}</span>{% endfor %}</td>
+                <td>{{ actions.get(r.action, r.action) }}{% if r.action_value %} <code>{{ r.action_value }}</code>{% endif %}</td>
+                <td class="text-secondary">{{ r.description }}</td>
+                <td class="text-end text-nowrap">
+                  {% if current_user.is_admin %}
+                    {{ post_button(url_for('traffic.rule_op', rule_id=r.id, op='up'), 'Move up', 'fa-solid fa-arrow-up') }}
+                    {{ post_button(url_for('traffic.rule_op', rule_id=r.id, op='down'), 'Move down', 'fa-solid fa-arrow-down') }}
+                    <a class="btn btn-sm btn-ghost-secondary" href="{{ url_for('traffic.rules', edit=r.id) }}#rule-form" aria-label="Edit"><i class="fa-solid fa-pen"></i></a>
+                    {{ post_button(url_for('traffic.rule_op', rule_id=r.id, op='toggle'), 'Enable or disable', 'fa-solid fa-power-off') }}
+                    {{ post_button(url_for('traffic.rule_op', rule_id=r.id, op='delete'), 'Delete', 'fa-solid fa-trash-can', 'btn-ghost-danger', 'Delete this rule?') }}
+                  {% endif %}
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody></table></div>
+      {% else %}
+        <div class="card-body text-secondary">No {{ direction }} rules yet.</div>
+      {% endif %}
+    </div>
+  {% endfor %}
+
+  {% if current_user.is_admin %}
+    {% set direction = edit.direction if edit else (request.args.get('direction') or 'query') %}
+    {% set actions = query_actions if direction == 'query' else response_actions %}
+    {% set matches = query_matches if direction == 'query' else response_matches %}
+    <div class="card" id="rule-form">
+      <div class="card-header">
+        <h3 class="card-title"><i class="fa-solid {{ 'fa-pen' if edit else 'fa-plus' }} me-2"></i>{{ 'Edit rule' if edit else 'New ' ~ direction ~ ' rule' }}</h3>
+        {% if not edit %}<div class="card-actions">
+          <a class="btn btn-sm {{ 'btn-primary' if direction == 'query' }}" href="{{ url_for('traffic.rules', direction='query') }}#rule-form">Query rule</a>
+          <a class="btn btn-sm {{ 'btn-primary' if direction == 'response' }}" href="{{ url_for('traffic.rules', direction='response') }}#rule-form">Response rule</a>
+        </div>{% endif %}
+      </div>
+      <div class="card-body">
+        <form method="post" action="{{ url_for('traffic.save_rule') }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <input type="hidden" name="direction" value="{{ direction }}">
+          {% if edit %}<input type="hidden" name="id" value="{{ edit.id }}"><input type="hidden" name="enabled" value="{{ '1' if edit.enabled }}">{% endif %}
+          <label class="form-label">When all of these match <span class="text-secondary">(leave empty for every {{ direction }})</span></label>
+          {% set existing = edit.matches if edit else [] %}
+          {% for i in range(4) %}
+            {% set m = existing[i] if i < existing | length else {} %}
+            <div class="row g-2 mb-2">
+              <div class="col-md-5"><select class="form-select" name="match_type_{{ i }}"><option value="">—</option>
+                {% for key, label in matches.items() %}<option value="{{ key }}" {{ 'selected' if m.type == key }}>{{ label }}</option>{% endfor %}</select></div>
+              <div class="col-md-7"><input class="form-control font-monospace" name="match_value_{{ i }}" value="{{ m.value }}" placeholder="value"></div>
+            </div>
+          {% endfor %}
+          <div class="row g-2 mb-3 mt-1">
+            <div class="col-md-5"><label class="form-label required">Then</label>
+              <select class="form-select" name="action">{% for key, label in actions.items() %}<option value="{{ key }}" {{ 'selected' if edit and edit.action == key }}>{{ label }}</option>{% endfor %}</select></div>
+            <div class="col-md-7"><label class="form-label">Value</label>
+              <input class="form-control font-monospace" name="action_value" value="{{ edit.action_value if edit }}" list="pool-names" placeholder="pool, addresses, milliseconds, …">
+              <datalist id="pool-names">{% for p in pools %}<option value="{{ p }}">{% endfor %}</datalist></div>
+          </div>
+          <div class="mb-3"><label class="form-label">Note</label><input class="form-control" name="description" value="{{ edit.description if edit }}" placeholder="Why this rule exists"></div>
+          <button class="btn btn-primary"><i class="fa-solid fa-floppy-disk me-1"></i>{{ 'Save rule' if edit else 'Add rule' }}</button>
+          {% if edit %}<a class="btn btn-ghost-secondary" href="{{ url_for('traffic.rules') }}">Cancel</a>{% endif %}
+        </form>
+      </div>
+    </div>
+  {% endif %}
+{% endblock %}

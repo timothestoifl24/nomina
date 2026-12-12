@@ -1,0 +1,6 @@
+#!/bin/sh
+# The admin panel, unprivileged. entrypoint.sh prepares the database (and
+# prints the setup token on a fresh install) before handing off to gunicorn.
+cd /app || exit 1
+exec /command/s6-env HOME=/home/webui /command/s6-setuidgid webui /app/entrypoint.sh \
+  gunicorn --config gunicorn.conf.py wsgi:application

@@ -1,0 +1,106 @@
+{% extends "traffic/_layout.html" %}
+{% from "traffic/_macros.html" import post_button, readonly_note with context %}
+{% block title %}Load balancing · {{ site_name }}{% endblock %}
+{% block traffic %}
+  {{ readonly_note() }}
+  <p class="text-secondary">
+    Recursive queries from your networks go to <b>recursor</b>, everything else to <b>auth</b>.
+    Add servers to either pool to spread the load, or create a pool of upstream resolvers and
+    make it the <em>failover</em> for when every server in a pool is down. As soon as a pool has
+    more than one server, the built-in one is health-checked too.
+  </p>
+
+  {% for pool in pools %}
+    <div class="card mb-3">
+      <div class="card-header">
+        <div>
+          <h3 class="card-title"><i class="fa-solid fa-layer-group me-2"></i>{{ pool.name }}
+            {% if pool.builtin %}<span class="badge bg-secondary-lt ms-2">built-in</span>{% endif %}</h3>
+          <p class="card-subtitle">{{ pool.description }}</p>
+        </div>
+        {% if current_user.is_admin and not pool.builtin %}
+          <div class="card-actions">{{ post_button(url_for('traffic.delete_pool', name=pool.name), 'Delete pool', 'fa-solid fa-trash-can', 'btn-ghost-danger', 'Delete pool ' ~ pool.name ~ ' and its servers?') }}</div>
+        {% endif %}
+      </div>
+      <div class="table-responsive">
+        <table class="table card-table table-vcenter">
+          <thead><tr><th>Server</th><th>Address</th><th>Transport</th><th>Weight / order</th><th>Health</th><th>State</th><th></th></tr></thead>
+          <tbody>
+            {% set builtin_name = {'recursor': 'recursor', 'auth': 'authoritative'}.get(pool.name) %}
+            {% if builtin_name %}
+              {% set s = live.get(builtin_name, {}) %}
+              <tr class="text-secondary">
+                <td>{{ builtin_name }} <span class="small">(this container)</span></td>
+                <td class="font-monospace">{{ s.address or '—' }}</td><td>plain + PROXY</td><td>1 / 1</td>
+                <td>{{ 'checked' if backends | selectattr('pool', 'equalto', pool.name) | selectattr('enabled') | list else 'always up' }}</td>
+                <td><span class="badge {{ 'bg-success-lt' if (s.state or '') | lower == 'up' else 'bg-danger-lt' }}">{{ s.state or '?' }}</span></td><td></td>
+              </tr>
+            {% endif %}
+            {% for b in backends if b.pool == pool.name %}
+              {% set s = live.get('panel-' ~ b.id, {}) %}
+              <tr class="{{ 'text-secondary' if not b.enabled }}">
+                <td>{{ b.name }}</td>
+                <td class="font-monospace">{{ b.address }}</td>
+                <td>{{ {'plain': 'plain', 'dot': 'DoT', 'doh': 'DoH'}[b.transport] }}{% if b.use_client_subnet %} <span class="badge bg-blue-lt">ECS</span>{% endif %}</td>
+                <td>{{ b.weight }} / {{ b.order }}</td>
+                <td>{{ b.health_mode }}{% if b.check_name %} <span class="small font-monospace">{{ b.check_name }}</span>{% endif %}</td>
+                <td>{% if b.enabled %}<span class="badge {{ 'bg-success-lt' if (s.state or '') | lower == 'up' else 'bg-danger-lt' }}">{{ s.state or '?' }}</span>{% else %}<span class="badge">off</span>{% endif %}</td>
+                <td class="text-end text-nowrap">
+                  {% if current_user.is_admin %}
+                    <button class="btn btn-sm btn-ghost-secondary" data-bs-toggle="collapse" data-bs-target="#edit-backend-{{ b.id }}" aria-label="Edit"><i class="fa-solid fa-pen"></i></button>
+                    {{ post_button(url_for('traffic.backend_op', backend_id=b.id, op='toggle'), 'Enable or disable', 'fa-solid fa-power-off') }}
+                    {{ post_button(url_for('traffic.backend_op', backend_id=b.id, op='delete'), 'Delete', 'fa-solid fa-trash-can', 'btn-ghost-danger', 'Remove ' ~ b.name ~ '?') }}
+                  {% endif %}
+                </td>
+              </tr>
+              {% if current_user.is_admin %}
+                <tr class="collapse" id="edit-backend-{{ b.id }}"><td colspan="7">{% with backend=b %}{% include "traffic/_backend_form.html" %}{% endwith %}</td></tr>
+              {% endif %}
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% if current_user.is_admin %}
+        <div class="card-footer">
+          <form method="post" action="{{ url_for('traffic.save_pool') }}" class="row g-2 align-items-end">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="original" value="{{ pool.name }}"><input type="hidden" name="name" value="{{ pool.name }}">
+            <div class="col-md-3"><label class="form-label">Policy</label>
+              <select class="form-select form-select-sm" name="policy">{% for p in policies %}<option {{ 'selected' if p == pool.policy }}>{{ p }}</option>{% endfor %}</select></div>
+            <div class="col-md-2"><label class="form-label">Cache entries</label><input class="form-control form-control-sm" name="cache_size" value="{{ pool.cache_size }}"></div>
+            <div class="col-md-2"><label class="form-label">Max TTL</label><input class="form-control form-control-sm" name="cache_max_ttl" value="{{ pool.cache_max_ttl }}"></div>
+            <div class="col-md-2"><label class="form-label">Failover pool</label>
+              <select class="form-select form-select-sm" name="failover_pool"><option value="">none</option>{% for p in pools if p.name != pool.name %}<option {{ 'selected' if p.name == pool.failover_pool }}>{{ p.name }}</option>{% endfor %}</select></div>
+            <input type="hidden" name="description" value="{{ pool.description }}"><input type="hidden" name="cache_min_ttl" value="{{ pool.cache_min_ttl }}">
+            <div class="col-md-3 text-end"><button class="btn btn-sm btn-primary"><i class="fa-solid fa-floppy-disk me-1"></i>Save pool</button></div>
+          </form>
+        </div>
+      {% endif %}
+    </div>
+  {% endfor %}
+
+  {% if current_user.is_admin %}
+    <div class="row row-cards">
+      <div class="col-lg-7">
+        <div class="card"><div class="card-header"><h3 class="card-title"><i class="fa-solid fa-plus me-2"></i>Add a server</h3></div>
+          <div class="card-body">{% with backend=None %}{% include "traffic/_backend_form.html" %}{% endwith %}</div></div>
+      </div>
+      <div class="col-lg-5">
+        <div class="card"><div class="card-header"><h3 class="card-title"><i class="fa-solid fa-layer-group me-2"></i>New pool</h3></div>
+          <div class="card-body">
+            <form method="post" action="{{ url_for('traffic.save_pool') }}">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <div class="mb-2"><label class="form-label required">Name</label><input class="form-control" name="name" placeholder="upstream" required></div>
+              <div class="mb-2"><label class="form-label">Description</label><input class="form-control" name="description" placeholder="Public resolvers, used when the recursor is down"></div>
+              <div class="row g-2 mb-3">
+                <div class="col"><label class="form-label">Policy</label><select class="form-select" name="policy">{% for p in policies %}<option>{{ p }}</option>{% endfor %}</select></div>
+                <div class="col"><label class="form-label">Cache entries</label><input class="form-control" name="cache_size" value="10000"></div>
+              </div>
+              <input type="hidden" name="cache_max_ttl" value="86400"><input type="hidden" name="cache_min_ttl" value="0">
+              <button class="btn btn-primary"><i class="fa-solid fa-plus me-1"></i>Create pool</button>
+            </form>
+          </div></div>
+      </div>
+    </div>
+  {% endif %}
+{% endblock %}

@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 210 64" role="img" aria-label="Nomina">
+  <title>Nomina</title>
+  <defs><linearGradient id="g" x1="0" y1="0" x2="64" y2="64" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#7678ED"/><stop offset="1" stop-color="#3D348B"/>
+    </linearGradient></defs>
+  <rect width="64" height="64" rx="15" fill="url(#g)"/>
+  <path d="M32 22v8M32 30 18.5 44M32 30v14M32 30l13.5 14" fill="none" stroke="#fff" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="18" cy="46" r="5" fill="#fff"/><circle cx="32" cy="46" r="5" fill="#fff"/><circle cx="46" cy="46" r="5" fill="#fff"/>
+  <circle cx="32" cy="16.5" r="7" fill="#F7B801" stroke="#fff" stroke-width="3.5"/>
+  <text x="80" y="42" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="28" font-weight="700" fill="#1B1B3A" letter-spacing="-0.5">nomina</text>
+</svg>

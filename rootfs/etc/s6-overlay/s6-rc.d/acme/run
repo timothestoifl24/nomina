@@ -1,0 +1,3 @@
+#!/bin/sh
+# Certificates for the encrypted DNS listeners; idles unless ACME_DOMAINS is set.
+exec /usr/local/bin/acme-loop

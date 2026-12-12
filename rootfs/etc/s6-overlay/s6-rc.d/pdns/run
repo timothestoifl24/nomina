@@ -1,0 +1,7 @@
+#!/bin/sh
+# PowerDNS Authoritative Server on :5300. dnsdist reaches it from 127.0.0.2
+# with a PROXY protocol header; the recursor (127.0.0.1) and anyone querying
+# the published debug port talk to it directly.
+install -d -m 0755 /var/run/pdns
+export PDNS_SETTING_proxy_protocol_from=127.0.0.2
+exec /usr/local/bin/pdns-start

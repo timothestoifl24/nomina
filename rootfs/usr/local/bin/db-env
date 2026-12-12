@@ -1,0 +1,91 @@
+#!/bin/bash
+# Shared by postgres-start, db-ready, db-bootstrap, db-dump and db-psql:
+# validates DB_MODE and resolves the connection settings and passwords into
+# plain variables. Source it; running it prints the resolved settings
+# (passwords masked), which is handy when debugging a connection:
+#
+#   docker compose exec app db-env
+#
+# DB_MODE=internal  the embedded PostgreSQL on 127.0.0.1 (the default)
+# DB_MODE=external  DB_HOST/DB_PORT, a sidecar container or an existing
+#                   platform. With DB_ADMIN_USER/DB_ADMIN_PASSWORD set, the
+#                   container creates the database and both roles itself;
+#                   without them they must already exist.
+
+db_log() { printf '%s %s: %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "${DB_LOG_TAG:-db}" "$*" >&2; }
+db_die() { db_log "ERROR: $*"; exit 1; }
+
+# db_secret <NAME>: NAME wins, else the contents of the file NAME_FILE names.
+# Prints nothing when neither is set.
+db_secret() {
+  local name="$1" file_var="${1}_FILE" path
+  if [ -n "${!name:-}" ]; then
+    printf '%s' "${!name}"
+    return 0
+  fi
+  path="${!file_var:-}"
+  [ -n "$path" ] || return 0
+  [ -r "$path" ] || db_die "${file_var}=${path} is not readable"
+  printf '%s' "$(< "$path")"
+}
+
+DB_MODE="${DB_MODE:-internal}"
+case "$DB_MODE" in
+  internal | external) ;;
+  *) db_die "DB_MODE must be internal or external, not '${DB_MODE}'" ;;
+esac
+
+POSTGRES_MAJOR="${POSTGRES_MAJOR:-19}"
+PGDATA="${PGDATA:-/var/lib/postgresql/${POSTGRES_MAJOR}/data}"
+
+if [ "$DB_MODE" = internal ]; then
+  # Internal means internal: a DB_HOST left over in .env must not send the
+  # services somewhere else while the embedded server sits unused.
+  DB_HOST=127.0.0.1
+  DB_PORT="${DB_INTERNAL_PORT:-5432}"
+  DB_SSLMODE="${DB_SSLMODE:-disable}"
+else
+  [ -n "${DB_HOST:-}" ] && [ "$DB_HOST" != 127.0.0.1 ] && [ "$DB_HOST" != localhost ] \
+    || db_die "DB_MODE=external needs DB_HOST set to the PostgreSQL server's address"
+  DB_PORT="${DB_PORT:-5432}"
+  DB_SSLMODE="${DB_SSLMODE:-prefer}"
+fi
+DB_NAME="${DB_NAME:-pdns}"
+DB_SCHEMA="${DB_SCHEMA:-pdnsadmin}"
+PDNS_DB_USER="${PDNS_GPGSQL_USER:-pdns}"
+WEBUI_DB_USER="${DB_USER:-pdnsadmin}"
+DB_ADMIN_DBNAME="${DB_ADMIN_DBNAME:-postgres}"
+DB_ADMIN_USER="${DB_ADMIN_USER:-}"
+
+# Admin credentials only mean something for an external server: the embedded
+# one is administered over its unix socket as the postgres OS user.
+DB_HAS_ADMIN=false
+if [ "$DB_MODE" = external ] && [ -n "$DB_ADMIN_USER" ]; then
+  DB_HAS_ADMIN=true
+fi
+
+# libpq environment for the TLS settings; psql and pg_isready read these.
+export PGSSLMODE="$DB_SSLMODE"
+if [ -n "${DB_SSLROOTCERT_FILE:-}" ]; then
+  export PGSSLROOTCERT="$DB_SSLROOTCERT_FILE"
+fi
+export PGCONNECT_TIMEOUT="${PGCONNECT_TIMEOUT:-5}"
+
+export DB_MODE DB_HOST DB_PORT DB_NAME DB_SCHEMA DB_SSLMODE PDNS_DB_USER WEBUI_DB_USER \
+  DB_ADMIN_USER DB_ADMIN_DBNAME DB_HAS_ADMIN POSTGRES_MAJOR PGDATA
+
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then
+  set -euo pipefail
+  echo "DB_MODE=${DB_MODE}"
+  echo "DB_HOST=${DB_HOST}"
+  echo "DB_PORT=${DB_PORT}"
+  echo "DB_NAME=${DB_NAME}"
+  echo "DB_SSLMODE=${DB_SSLMODE}"
+  echo "PowerDNS role: ${PDNS_DB_USER}"
+  echo "Panel role:    ${WEBUI_DB_USER} (schema ${DB_SCHEMA})"
+  if [ "$DB_MODE" = internal ]; then
+    echo "PGDATA=${PGDATA} (PostgreSQL ${POSTGRES_MAJOR})"
+  else
+    echo "Admin role:    ${DB_ADMIN_USER:-<none: database and roles must already exist>}"
+  fi
+fi

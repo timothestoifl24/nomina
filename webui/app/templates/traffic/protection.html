@@ -1,0 +1,51 @@
+{% extends "traffic/_layout.html" %}
+{% from "traffic/_macros.html" import readonly_note with context %}
+{% block title %}Protection · {{ site_name }}{% endblock %}
+{% block traffic %}
+  {{ readonly_note() }}
+  {% set dyn = settings.dynblocks %}
+  <form method="post">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <fieldset {{ 'disabled' if not current_user.is_admin }}>
+    <div class="card mb-3">
+      <div class="card-header"><div>
+        <h3 class="card-title"><i class="fa-solid fa-hand me-2"></i>Dynamic blocks</h3>
+        <p class="card-subtitle">Clients that go over a limit are blocked for a while, then let back in automatically. Thresholds are per second, averaged over the window.</p>
+      </div></div>
+      <div class="card-body">
+        <label class="form-check form-switch mb-3"><input class="form-check-input" type="checkbox" name="dyn_enabled" value="1" {{ 'checked' if dyn.enabled }}><span class="form-check-label">Block abusive clients automatically</span></label>
+        <div class="row g-3">
+          {% for key, label, hint in [
+            ('query_rate', 'Queries/s per client', 'All queries. 0 = off.'),
+            ('servfail_rate', 'SERVFAIL/s per client', 'Typical of random-subdomain attacks. 0 = off.'),
+            ('nxdomain_rate', 'NXDOMAIN/s per client', 'Typical of scanners. 0 = off.'),
+            ('response_bytes', 'Response bytes/s per client', 'Amplification. 0 = off.'),
+            ('window', 'Window, seconds', 'How long the rate is averaged over.'),
+            ('duration', 'Block for, seconds', 'How long a blocked client stays blocked.'),
+          ] %}
+            <div class="col-md-4"><label class="form-label">{{ label }}</label><input class="form-control" name="{{ key }}" value="{{ dyn[key] }}"><small class="form-hint">{{ hint }}</small></div>
+          {% endfor %}
+          <div class="col-md-4"><label class="form-label">Blocked clients get</label>
+            <select class="form-select" name="dyn_action">{% for k, l in [('drop','no answer (drop)'),('refused','REFUSED'),('truncate','truncated (must retry over TCP)'),('nxdomain','NXDOMAIN')] %}<option value="{{ k }}" {{ 'selected' if dyn.action == k }}>{{ l }}</option>{% endfor %}</select></div>
+          <div class="col-md-8"><label class="form-label">Never block</label>
+            <input class="form-control font-monospace" name="exclude" value="{{ dyn.exclude | join(', ') }}"><small class="form-hint">Networks exempt from dynamic blocks — your own, by default.</small></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="row row-cards mb-3">
+      <div class="col-md-6"><div class="card"><div class="card-header"><h3 class="card-title"><i class="fa-solid fa-shield me-2"></i>Hardening</h3></div>
+        <div class="card-body">
+          <label class="form-check mb-2"><input class="form-check-input" type="checkbox" name="truncate_any_udp" value="1" {{ 'checked' if settings.hardening.truncate_any_udp }}><span class="form-check-label">Send ANY queries over UDP back to TCP <span class="text-secondary">(stops ANY amplification)</span></span></label>
+          <label class="form-check"><input class="form-check-input" type="checkbox" name="refuse_unknown_opcodes" value="1" {{ 'checked' if settings.hardening.refuse_unknown_opcodes }}><span class="form-check-label">Answer NOTIMP to anything but queries and NOTIFY</span></label>
+        </div></div></div>
+      <div class="col-md-6"><div class="card"><div class="card-header"><h3 class="card-title"><i class="fa-solid fa-location-dot me-2"></i>EDNS Client Subnet</h3></div>
+        <div class="card-body"><p class="text-secondary">For servers with <em>Send client subnet</em> on: how much of the client address to pass on.</p>
+          <div class="row g-2"><div class="col"><label class="form-label">IPv4 prefix</label><input class="form-control" name="ecs_v4" value="{{ settings.ecs.v4 }}"></div>
+            <div class="col"><label class="form-label">IPv6 prefix</label><input class="form-control" name="ecs_v6" value="{{ settings.ecs.v6 }}"></div></div>
+        </div></div></div>
+    </div>
+    {% if current_user.is_admin %}<button class="btn btn-primary"><i class="fa-solid fa-floppy-disk me-1"></i>Save and apply</button>{% endif %}
+    </fieldset>
+  </form>
+{% endblock %}

@@ -1,0 +1,18 @@
+#!/bin/bash
+# lego deploy hook: runs after a certificate was obtained or renewed. Copies
+# it to a fixed location, points the listeners at it and tells dnsdist to
+# reload its certificates without a restart.
+set -euo pipefail
+TLS=/var/lib/powerdns/tls
+cert="${LEGO_CERT_PATH:-}"
+key="${LEGO_CERT_KEY_PATH:-}"
+if [ -z "$cert" ] || [ -z "$key" ]; then
+  cert="$(find "$TLS/acme" -name '*.crt' ! -name '*.issuer.crt' -printf '%T@ %p\n' | sort -n | tail -1 | cut -d' ' -f2-)"
+  key="${cert%.crt}.key"
+fi
+install -m 0644 -o root -g webui "$cert" "$TLS/acme/live.crt"
+install -m 0640 -o root -g webui "$key" "$TLS/acme/live.key"
+/usr/local/bin/tls-select
+dnsdist -c -C /etc/dnsdist/dnsdist.conf -e 'reloadAllCertificates()' >/dev/null 2>&1 \
+  && echo "acme-deploy: dnsdist reloaded its certificates" >&2 \
+  || echo "acme-deploy: could not reach dnsdist; the new certificate applies on its next start" >&2

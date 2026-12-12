@@ -1,0 +1,5 @@
+#!/bin/sh
+# The embedded PostgreSQL, or an idle placeholder when DB_MODE=external.
+# SIGINT (down-signal) is PostgreSQL's "fast" shutdown: it disconnects clients
+# and checkpoints, instead of waiting for every session to end.
+exec /usr/local/bin/postgres-start

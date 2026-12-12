@@ -1,0 +1,198 @@
+#!/bin/bash
+# Brings the database to the state PowerDNS and the panel expect. Runs on every
+# start and is idempotent: a second run changes nothing.
+#
+#   1. Privileged part, only where we have a privileged connection -- the
+#      embedded server (as the postgres OS user over the unix socket; no
+#      superuser password exists) or an external one with DB_ADMIN_USER/
+#      DB_ADMIN_PASSWORD:
+#        - create the database if it is missing;
+#        - create the two unprivileged roles and set their passwords from the
+#          secret files (on every start, so rotating a secret just works);
+#        - public belongs to the PowerDNS role, the panel's schema to the
+#          panel's role, and neither can read the other's tables.
+#   2. Embedded server, brand-new database only: import a dump dropped in
+#      /var/lib/powerdns/import (how a 1.x install moves over).
+#   3. As the PowerDNS role: load the gpgsql schema if public.domains is
+#      missing.
+#
+# The panel creates its own tables afterwards (python -m app.cli init).
+#
+# External database without admin credentials: step 1 is skipped, so the
+# database and both roles must already exist. Docs, "External PostgreSQL",
+# has the SQL to create them.
+set -euo pipefail
+export DB_LOG_TAG=db-bootstrap
+# shellcheck source=/dev/null
+. /usr/local/bin/db-env
+
+SCHEMA_FILE=/usr/local/share/powerdns/schema.sql
+IMPORT_DIR=/var/lib/powerdns/import
+SOCKET_DIR=/var/run/postgresql
+
+pdns_password="$(db_secret PDNS_GPGSQL_PASSWORD)"
+webui_password="$(db_secret DB_PASSWORD)"
+[ -n "$pdns_password" ] || db_die "the PowerDNS role's password is empty: set PDNS_GPGSQL_PASSWORD or PDNS_GPGSQL_PASSWORD_FILE"
+[ -n "$webui_password" ] || db_die "the panel role's password is empty: set DB_PASSWORD or DB_PASSWORD_FILE"
+if [ "$PDNS_DB_USER" = "$WEBUI_DB_USER" ] && [ "$pdns_password" != "$webui_password" ]; then
+  db_die "PDNS_GPGSQL_USER and DB_USER are both '${PDNS_DB_USER}' but their passwords differ"
+fi
+
+# admin_psql <database> [psql args...]: the privileged connection.
+admin_psql() {
+  local database="$1"
+  shift
+  if [ "$DB_MODE" = internal ]; then
+    runuser -u postgres -- psql -X -q -v ON_ERROR_STOP=1 \
+      -h "$SOCKET_DIR" -p "$DB_PORT" -d "$database" "$@"
+  else
+    PGPASSWORD="$DB_ADMIN_PASSWORD_VALUE" psql -X -q -v ON_ERROR_STOP=1 \
+      -h "$DB_HOST" -p "$DB_PORT" -U "$DB_ADMIN_USER" -d "$database" "$@"
+  fi
+}
+
+# role_psql <user> <password> [psql args...]: as an application role.
+role_psql() {
+  local user="$1" password="$2"
+  shift 2
+  PGPASSWORD="$password" psql -X -q -v ON_ERROR_STOP=1 \
+    -h "$DB_HOST" -p "$DB_PORT" -U "$user" -d "$DB_NAME" "$@"
+}
+
+privileged=false
+if [ "$DB_MODE" = internal ]; then
+  privileged=true
+  admin_db=postgres
+elif [ "$DB_HAS_ADMIN" = true ]; then
+  privileged=true
+  admin_db="$DB_ADMIN_DBNAME"
+  DB_ADMIN_PASSWORD_VALUE="$(db_secret DB_ADMIN_PASSWORD)"
+  [ -n "$DB_ADMIN_PASSWORD_VALUE" ] || db_die "DB_ADMIN_USER is set but DB_ADMIN_PASSWORD (or DB_ADMIN_PASSWORD_FILE) is not"
+fi
+
+# ---------------------------------------------------------------------------
+# 1. Database and roles.
+# ---------------------------------------------------------------------------
+if [ "$privileged" = true ]; then
+  db_log "connected as $( [ "$DB_MODE" = internal ] && echo "postgres (local socket)" || echo "${DB_ADMIN_USER}" ) to $(admin_psql "$admin_db" -tAc 'SHOW server_version' | head -1)"
+
+  admin_psql "$admin_db" --set=db="$DB_NAME" <<'EOSQL'
+SELECT format('CREATE DATABASE %I ENCODING ''UTF8'' TEMPLATE template0', :'db')
+WHERE NOT EXISTS (SELECT 1 FROM pg_database WHERE datname = :'db') \gexec
+EOSQL
+
+  # Roles are cluster-wide, so this runs against the admin database. Neither
+  # role is the bootstrap superuser. NOCREATEROLE matters as much as
+  # NOSUPERUSER: a role that can create roles can grant itself anything.
+  #
+  # On managed platforms the admin is not a real superuser (rds_superuser,
+  # cloudsqlsuperuser, azure_pg_admin). It can still create roles, but to hand
+  # a schema to one it must be a member of it -- hence the GRANT ... TO
+  # CURRENT_USER when it is not a superuser.
+  admin_psql "$admin_db" \
+    --set=pdns_user="$PDNS_DB_USER" --set=pdns_password="$pdns_password" \
+    --set=webui_user="$WEBUI_DB_USER" --set=webui_password="$webui_password" <<'EOSQL'
+SELECT format('CREATE ROLE %I LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT PASSWORD %L',
+              :'pdns_user', :'pdns_password')
+WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = :'pdns_user') \gexec
+SELECT format('CREATE ROLE %I LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT PASSWORD %L',
+              :'webui_user', :'webui_password')
+WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = :'webui_user') \gexec
+
+-- Keep the stored passwords in step with the secret files on every start.
+SELECT format('ALTER ROLE %I PASSWORD %L', :'pdns_user', :'pdns_password') \gexec
+SELECT format('ALTER ROLE %I PASSWORD %L', :'webui_user', :'webui_password')
+WHERE :'webui_user' <> :'pdns_user' \gexec
+
+SELECT format('GRANT %I TO CURRENT_USER', r.rolname)
+FROM pg_roles r
+WHERE r.rolname IN (:'pdns_user', :'webui_user')
+  AND NOT (SELECT rolsuper FROM pg_roles WHERE rolname = current_user)
+  AND NOT pg_has_role(current_user, r.oid, 'MEMBER') \gexec
+EOSQL
+
+  admin_psql "$DB_NAME" \
+    --set=db="$DB_NAME" --set=pdns_user="$PDNS_DB_USER" \
+    --set=webui_user="$WEBUI_DB_USER" --set=webui_schema="$DB_SCHEMA" <<'EOSQL'
+GRANT CONNECT ON DATABASE :"db" TO :"pdns_user", :"webui_user";
+
+-- PowerDNS owns "public" and the tables in it. The database is dedicated to
+-- this stack, so owning its default schema is the least-privilege option that
+-- still lets PowerDNS manage its own tables.
+ALTER SCHEMA public OWNER TO :"pdns_user";
+
+-- The panel owns its own schema and nothing else.
+CREATE SCHEMA IF NOT EXISTS :"webui_schema" AUTHORIZATION :"webui_user";
+SELECT format('ALTER SCHEMA %I OWNER TO %I', :'webui_schema', :'webui_user') \gexec
+
+-- USAGE lets the panel resolve built-in types; it grants no access to any
+-- table in "public". Said explicitly so the intent survives any default.
+REVOKE CREATE ON SCHEMA public FROM PUBLIC;
+GRANT USAGE ON SCHEMA public TO :"webui_user";
+EOSQL
+  if [ "$PDNS_DB_USER" = "$WEBUI_DB_USER" ]; then
+    db_log "WARNING: PowerDNS and the panel share the role '${PDNS_DB_USER}'; their tables are not isolated from each other"
+  fi
+  db_log "database '${DB_NAME}', roles '${PDNS_DB_USER}' and '${WEBUI_DB_USER}' are in place (neither is a superuser)"
+else
+  db_log "DB_MODE=external without DB_ADMIN_USER: expecting database '${DB_NAME}' and roles '${PDNS_DB_USER}', '${WEBUI_DB_USER}' to exist already"
+fi
+
+# Every path below needs the PowerDNS role to work; say so plainly if not.
+if ! err="$(role_psql "$PDNS_DB_USER" "$pdns_password" -tAc 'SELECT 1' 2>&1 >/dev/null)"; then
+  db_die "cannot connect to database '${DB_NAME}' on ${DB_HOST}:${DB_PORT} as '${PDNS_DB_USER}': ${err}"
+fi
+
+pdns_tables_exist() {
+  [ "$(role_psql "$PDNS_DB_USER" "$pdns_password" -tAc "SELECT to_regclass('public.domains') IS NOT NULL")" = t ]
+}
+
+# ---------------------------------------------------------------------------
+# 2. One-time import into a brand-new embedded database.
+# ---------------------------------------------------------------------------
+if [ "$DB_MODE" = internal ] && ! pdns_tables_exist; then
+  shopt -s nullglob
+  if [ -n "${DB_IMPORT_FILE:-}" ]; then
+    candidates=("$DB_IMPORT_FILE")
+    [ -r "$DB_IMPORT_FILE" ] || db_die "DB_IMPORT_FILE=${DB_IMPORT_FILE} is not readable"
+  else
+    candidates=("$IMPORT_DIR"/*.sql "$IMPORT_DIR"/*.sql.gz)
+  fi
+  shopt -u nullglob
+  if [ "${#candidates[@]}" -gt 1 ]; then
+    db_die "more than one dump in ${IMPORT_DIR} (${candidates[*]}); leave exactly one"
+  fi
+  if [ "${#candidates[@]}" -eq 1 ]; then
+    dump="${candidates[0]}"
+    db_log "importing ${dump} into the new database '${DB_NAME}'"
+    # Run as the superuser: a pg_dump made with -U postgres sets ownership of
+    # every object to the role that owned it, which only a superuser may do.
+    # The roles exist already (step 1), so that ownership lands correctly.
+    case "$dump" in
+      *.gz) gunzip -c "$dump" | admin_psql "$DB_NAME" >/dev/null ;;
+      *) admin_psql "$DB_NAME" >/dev/null < "$dump" ;;
+    esac
+    mv "$dump" "${dump}.imported"
+    db_log "import finished; renamed the dump to ${dump}.imported"
+  fi
+fi
+
+# ---------------------------------------------------------------------------
+# 3. PowerDNS schema, as the PowerDNS role so it owns its tables.
+# ---------------------------------------------------------------------------
+if pdns_tables_exist; then
+  db_log "PowerDNS schema present"
+else
+  can_create="$(role_psql "$PDNS_DB_USER" "$pdns_password" -tAc "SELECT has_schema_privilege('public', 'CREATE')")"
+  if [ "$can_create" != t ]; then
+    db_log "ERROR: '${PDNS_DB_USER}' may not create tables in schema public of '${DB_NAME}', and the PowerDNS tables are missing."
+    db_log "ERROR: as an administrator of that server, run:"
+    db_log "ERROR:   ALTER SCHEMA public OWNER TO ${PDNS_DB_USER};   -- or: GRANT CREATE ON SCHEMA public TO ${PDNS_DB_USER};"
+    db_die "or set DB_ADMIN_USER/DB_ADMIN_PASSWORD so this container can do it"
+  fi
+  db_log "loading the PowerDNS schema as '${PDNS_DB_USER}'"
+  role_psql "$PDNS_DB_USER" "$pdns_password" -c 'SET search_path TO public' -f "$SCHEMA_FILE" >/dev/null
+  db_log "PowerDNS schema loaded"
+fi
+
+db_log "database ready (${DB_MODE}, ${DB_HOST}:${DB_PORT}/${DB_NAME})"

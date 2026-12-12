@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>API · {{ site_name }}</title>
+  {# swagger-ui-dist is vendored into the image like Tabler: no CDN, and the
+     page works under the panel's script-src 'self' policy. #}
+  <link rel="stylesheet" href="{{ url_for('static', filename='vendor/swagger-ui/swagger-ui.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/api-docs.css') }}">
+  <link rel="icon" href="{{ url_for('static', filename='img/favicon.svg') }}" type="image/svg+xml">
+</head>
+<body>
+  <header class="api-docs-header">
+    <a href="{{ url_for('dashboard.index') }}">&larr; {{ site_name }}</a>
+    <span>Create a token on <a href="{{ url_for('profile.index') }}#api-tokens">your profile</a>,
+      then use <strong>Authorize</strong>.</span>
+  </header>
+  <div id="swagger-ui" data-spec-url="{{ spec_url }}"></div>
+  <script src="{{ url_for('static', filename='vendor/swagger-ui/swagger-ui-bundle.js') }}"></script>
+  <script src="{{ url_for('static', filename='js/api-docs.js') }}"></script>
+</body>
+</html>
