@@ -30,9 +30,9 @@ With Podman, the same works through `podman compose`, or build the image on
 its own:
 
 ```bash
-podman build -t localhost/powerdns:dev .
+podman build -t localhost/nomina:dev .
 # the other architecture, under emulation (slow; CI builds both natively)
-podman build --platform linux/amd64 -t localhost/powerdns:dev-amd64 .
+podman build --platform linux/amd64 -t localhost/nomina:dev-amd64 .
 ```
 
 Every `FROM` names its registry in full (`docker.io/library/...`) because

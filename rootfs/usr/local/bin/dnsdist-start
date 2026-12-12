@@ -72,7 +72,7 @@ bool() { case "${1,,}" in 1|true|yes|on) return 0 ;; *) return 1 ;; esac; }
 : "${DNSDIST_DNSCRYPT_LISTEN:=0.0.0.0:8443}"
 ACME_DOMAINS="${ACME_DOMAINS:-}"
 : "${DNSDIST_TLS_HOSTNAME:=${ACME_DOMAINS%%,*}}"
-: "${DNSDIST_TLS_HOSTNAME:=powerdns.local}"
+: "${DNSDIST_TLS_HOSTNAME:=nomina.local}"
 : "${DNSDIST_DNSCRYPT_PROVIDER:=2.dnscrypt-cert.${DNSDIST_TLS_HOSTNAME}}"
 
 # Operations.
@@ -80,7 +80,7 @@ ACME_DOMAINS="${ACME_DOMAINS:-}"
 : "${DNSDIST_SNMP:=false}"
 : "${DNSDIST_SNMP_MASTER_SOCKET:=/var/agentx/master}"
 : "${DNSDIST_CARBON_SERVER:=}"
-: "${DNSDIST_CARBON_NAME:=powerdns}"
+: "${DNSDIST_CARBON_NAME:=nomina}"
 : "${DNSDIST_CARBON_INTERVAL:=30}"
 
 [ -n "${DNSDIST_API_KEY:-}" ] || die "set DNSDIST_API_KEY or DNSDIST_API_KEY_FILE"

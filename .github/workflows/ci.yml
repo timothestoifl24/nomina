@@ -191,7 +191,10 @@ jobs:
           docker compose exec -T app stat -c '%a %U:%G %n' /var/lib/powerdns/secrets/pdns_db_password \
             | tee /dev/stderr | grep -q '^640 root:webui '
           # The setup token is printed for the operator.
-          docker compose logs app | grep -q "setup token"
+          # To a file first: `grep -q` stops reading at the first match, and
+          # under pipefail the broken pipe fails `compose logs` (exit 255).
+          docker compose logs app > /tmp/app.log 2>&1
+          grep -q "setup token" /tmp/app.log
 
       - name: The embedded database is PostgreSQL 19, on loopback only
         run: |
@@ -490,7 +493,8 @@ jobs:
             docker compose exec -T app sh -c 'ls -l /var/lib/powerdns/dnsdist/dnscrypt 2>&1; grep -n -i dnscrypt /etc/dnsdist/dnsdist.conf 2>&1' || true
             exit 1
           fi
-          docker compose logs app | grep -q 'Listening on DoH3 frontend'
+          docker compose logs app > /tmp/app.log 2>&1
+          grep -q 'Listening on DoH3 frontend' /tmp/app.log
 
       - name: Rules, blocklists and failover apply live from the panel
         run: |

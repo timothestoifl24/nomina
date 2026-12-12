@@ -5,6 +5,6 @@
 
 services:
   app:
-    image: localhost/powerdns:dev
+    image: localhost/nomina:dev
     build:
       context: .

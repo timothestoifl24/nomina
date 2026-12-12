@@ -756,7 +756,7 @@ def encrypted(user: User, public_host: str) -> EncryptedPage:
     if os.path.exists(pub):
         hostname = (
             env.get("DNSDIST_TLS_HOSTNAME")
-            or (env.get("ACME_DOMAINS") or "powerdns.local").split(",")[0]
+            or (env.get("ACME_DOMAINS") or "nomina.local").split(",")[0]
         )
         provider = env.get("DNSDIST_DNSCRYPT_PROVIDER") or f"2.dnscrypt-cert.{hostname}"
         port = env.get("DNSCRYPT_PORT", "8443")

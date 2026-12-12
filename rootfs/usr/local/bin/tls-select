@@ -16,7 +16,7 @@ TLS=/var/lib/powerdns/tls
 ACME_DOMAINS="${ACME_DOMAINS:-}"
 primary="${ACME_DOMAINS%%,*}"
 primary="${primary//[[:space:]]/}"
-: "${DNSDIST_TLS_HOSTNAME:=${primary:-powerdns.local}}"
+: "${DNSDIST_TLS_HOSTNAME:=${primary:-nomina.local}}"
 
 log() { printf '%s tls-select: %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$*" >&2; }
 

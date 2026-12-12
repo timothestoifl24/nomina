@@ -84,7 +84,7 @@ def create_app(overrides: dict | None = None) -> Flask:
     register_error_handlers(app)
     register_template_helpers(app)
 
-    log.info("PowerDNS admin panel %s ready", __version__)
+    log.info("Nomina %s ready", __version__)
     return app
 
 
