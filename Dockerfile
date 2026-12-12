@@ -228,6 +228,14 @@ RUN set -eux; \
     # prefers it by default. Log the version and fail without the group.
     openssl version | tee /dev/stderr; \
     openssl list -tls1_3 -tls-groups | tee /dev/stderr | grep -qw 'X25519MLKEM768'; \
+    # DoQ and DoH3 use the BoringSSL inside dnsdist's quiche library instead.
+    # Logged, not enforced: the 2.1 packages have no ML-KEM there yet (only
+    # the withdrawn Kyber draft); this line shows when a dnsdist update adds it.
+    if grep -qa 'X25519MLKEM768' /usr/lib/*/libdnsdist-quiche.so; then \
+        echo 'DoQ/DoH3: X25519MLKEM768 available in quiche'; \
+    else \
+        echo 'DoQ/DoH3: no X25519MLKEM768 in quiche, classical key exchange only'; \
+    fi; \
     # And never ship another PostgreSQL major than the one asked for.
     "/usr/lib/postgresql/${POSTGRES_MAJOR}/bin/postgres" --version | tee /dev/stderr | grep -q " ${POSTGRES_MAJOR}\."; \
     rm -rf /var/lib/apt/lists/*; \
