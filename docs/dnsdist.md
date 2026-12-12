@@ -235,5 +235,6 @@ docker compose exec app dnsdist -c -C /etc/dnsdist/dnsdist.conf
 | `DNSDIST_EBPF` | `false` | Kernel filtering (needs capabilities) |
 | `DNSDIST_SNMP`, `DNSDIST_SNMP_MASTER_SOCKET` | `false`, `/var/agentx/master` | SNMP agent |
 | `DNSDIST_CARBON_SERVER`, `_NAME`, `_INTERVAL` | —, `powerdns`, `30` | Carbon export |
+| `BLOCKLIST_ALLOW_PRIVATE_URLS` | `false` | Allow blocklist URLs on private, loopback or link-local addresses |
 | `METRICS_TOKEN` | generated | Bearer token for `/metrics/*` |
 | `DNSDIST_EXTRA_LUA` | — | Lua run at start-up |

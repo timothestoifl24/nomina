@@ -452,6 +452,23 @@ def _blocklist_dir() -> str:
     return os.path.join(_config()["DNSDIST_STATE_DIR"], "blocklists")
 
 
+def _blocklist_path(item_id: int) -> str:
+    """The CDB file of list ``item_id``, always inside the blocklist folder."""
+    directory = os.path.realpath(_blocklist_dir())
+    path = os.path.realpath(os.path.join(directory, f"{int(item_id)}.cdb"))
+    if os.path.dirname(path) != directory:
+        raise ValidationError("That is not a blocklist file.")
+    return path
+
+
+def _fetch_blocklist(item: DnsdistBlocklist) -> int:
+    return dm.fetch_blocklist(
+        item,
+        _blocklist_dir(),
+        allow_private=bool(_config().get("BLOCKLIST_ALLOW_PRIVATE_URLS")),
+    )
+
+
 @dataclass
 class BlocklistsPage:
     items: list[DnsdistBlocklist]
@@ -519,7 +536,7 @@ def save_blocklist(
         if item.source == "inline":
             item.entry_count = dm.compile_blocklist(item, _blocklist_dir())
         else:
-            dm.fetch_blocklist(item, _blocklist_dir())
+            _fetch_blocklist(item)
     except Exception as exc:  # noqa: BLE001
         db.rollback()
         raise UpstreamError(f"The list could not be loaded: {exc}", cause=exc) from exc
@@ -538,13 +555,13 @@ def blocklist_op(user: User, item_id: int, op: str, *, via: str = audit.VIA_UI) 
     path = ""
     if op == "delete":
         db.delete(item)
-        path = os.path.join(_blocklist_dir(), f"{item_id}.cdb")
+        path = _blocklist_path(item.id)
     elif op == "toggle":
         item.enabled = not item.enabled
     elif op == "refresh":
         try:
             if item.source == "url":
-                dm.fetch_blocklist(item, _blocklist_dir())
+                _fetch_blocklist(item)
             else:
                 item.entry_count = dm.compile_blocklist(item, _blocklist_dir())
         except Exception as exc:  # noqa: BLE001

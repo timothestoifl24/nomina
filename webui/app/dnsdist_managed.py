@@ -24,12 +24,15 @@ import json
 import logging
 import os
 import re
+import socket
 import subprocess
 import tempfile
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
+from urllib.parse import SplitResult, urljoin, urlsplit, urlunsplit
 
 import requests
+from requests.adapters import HTTPAdapter
 from sqlalchemy import select
 
 from . import dnsdist_console
@@ -771,19 +774,131 @@ def compile_blocklist(item: DnsdistBlocklist, directory: str, text: str | None =
     )
 
 
+def _resolve_list_url(url: str, allow_private: bool = False) -> tuple[SplitResult, list[str]]:
+    """Check ``url`` and return its parts and the addresses to connect to.
+
+    Only http(s), no credentials in the URL, and -- unless ``allow_private``
+    (BLOCKLIST_ALLOW_PRIVATE_URLS) -- every address the host resolves to must
+    be public, so a list URL cannot be used to reach the panel's loopback
+    APIs, the container network or a cloud metadata endpoint. The download
+    then connects to the returned address rather than resolving the name
+    again, so a second DNS answer cannot point it somewhere else.
+    """
+    parts = urlsplit(url)
+    if parts.scheme not in ("http", "https") or not parts.hostname:
+        raise ValueError("the list URL must be an http:// or https:// address")
+    if parts.username or parts.password:
+        raise ValueError("the list URL must not contain a user name or password")
+    try:
+        port = parts.port or (443 if parts.scheme == "https" else 80)
+        infos = socket.getaddrinfo(parts.hostname, port, proto=socket.IPPROTO_TCP)
+    except (socket.gaierror, ValueError) as exc:
+        raise ValueError(f"{parts.hostname} could not be resolved") from exc
+    addresses = [ipaddress.ip_address(str(info[4][0]).split("%", 1)[0]) for info in infos]
+    if not addresses:
+        raise ValueError(f"{parts.hostname} could not be resolved")
+    if not allow_private:
+        for address in addresses:
+            mapped = getattr(address, "ipv4_mapped", None)
+            if not (mapped or address).is_global:
+                raise ValueError(
+                    f"{parts.hostname} resolves to {address}, which is not a public "
+                    "address; set BLOCKLIST_ALLOW_PRIVATE_URLS=true to allow it"
+                )
+    # Keep the resolver's order, drop repeats (one entry per socket type).
+    return parts, list(dict.fromkeys(str(address) for address in addresses))
+
+
+def check_list_url(url: str, allow_private: bool = False) -> str:
+    """``url`` if it is a list address the panel may fetch, else ValueError."""
+    _resolve_list_url(url, allow_private)
+    return url
+
+
+class _PinnedHostAdapter(HTTPAdapter):
+    """Connects to an address given in the URL but verifies TLS for ``hostname``."""
+
+    def __init__(self, hostname: str, **kwargs):
+        self._hostname = hostname
+        super().__init__(**kwargs)
+
+    def init_poolmanager(self, *args, **kwargs):
+        kwargs["server_hostname"] = self._hostname
+        kwargs["assert_hostname"] = self._hostname
+        super().init_poolmanager(*args, **kwargs)
+
+    def proxy_manager_for(self, proxy, **proxy_kwargs):
+        # With HTTPS_PROXY set, requests uses a separate pool from this one.
+        proxy_kwargs["server_hostname"] = self._hostname
+        proxy_kwargs["assert_hostname"] = self._hostname
+        return super().proxy_manager_for(proxy, **proxy_kwargs)
+
+
+def _pinned_get(session: requests.Session, parts: SplitResult, address: str) -> requests.Response:
+    """GET ``parts`` from ``address``, keeping its name for Host and TLS."""
+    ip = ipaddress.ip_address(address)
+    netloc = f"[{ip}]" if ip.version == 6 else str(ip)
+    if parts.port:
+        netloc += f":{parts.port}"
+    target = urlunsplit((parts.scheme, netloc, parts.path or "/", parts.query, ""))
+    if parts.scheme == "https":
+        session.mount("https://", _PinnedHostAdapter(parts.hostname or ""))
+    return session.get(
+        target,
+        headers={"Host": parts.netloc},
+        timeout=60,
+        stream=True,
+        allow_redirects=False,
+    )
+
+
+def _get_first_reachable(
+    session: requests.Session, parts: SplitResult, addresses: list[str]
+) -> requests.Response:
+    """GET from each checked address in turn until one connects."""
+    for address in addresses[:-1]:
+        try:
+            return _pinned_get(session, parts, address)
+        except requests.ConnectionError as exc:
+            log.info(
+                "%s via %s unreachable, trying the next address: %s", parts.hostname, address, exc
+            )
+    return _pinned_get(session, parts, addresses[-1])
+
+
+#: How many redirects a list download may follow; each target is checked.
+MAX_LIST_REDIRECTS = 5
+
+
 def fetch_blocklist(
-    item: DnsdistBlocklist, directory: str, max_bytes: int = 64 * 1024 * 1024
+    item: DnsdistBlocklist,
+    directory: str,
+    max_bytes: int = 64 * 1024 * 1024,
+    *,
+    allow_private: bool = False,
 ) -> int:
     """Download a URL list, compile it, and record the outcome on ``item``."""
     try:
-        response = requests.get(item.url, timeout=60, stream=True)
-        response.raise_for_status()
-        chunks, size = [], 0
-        for chunk in response.iter_content(65536):
-            size += len(chunk)
-            if size > max_bytes:
-                raise ValueError(f"the list is larger than {max_bytes // (1024 * 1024)} MB")
-            chunks.append(chunk)
+        url = item.url
+        for _ in range(MAX_LIST_REDIRECTS + 1):
+            parts, addresses = _resolve_list_url(url, allow_private)
+            with requests.Session() as session:
+                response = _get_first_reachable(session, parts, addresses)
+                if response.is_redirect:
+                    location = response.headers.get("Location", "")
+                    response.close()
+                    url = urljoin(url, location)
+                    continue
+                response.raise_for_status()
+                chunks, size = [], 0
+                for chunk in response.iter_content(65536):
+                    size += len(chunk)
+                    if size > max_bytes:
+                        raise ValueError(f"the list is larger than {max_bytes // (1024 * 1024)} MB")
+                    chunks.append(chunk)
+            break
+        else:
+            raise ValueError(f"more than {MAX_LIST_REDIRECTS} redirects")
         text = b"".join(chunks).decode("utf-8", errors="replace")
         count = compile_blocklist(item, directory, text)
     except (requests.RequestException, ValueError, OSError) as exc:
@@ -811,7 +926,11 @@ def refresh_due_blocklists(config) -> list[str]:
         if last and now - last < timedelta(hours=max(1, item.refresh_hours)):
             continue
         try:
-            fetch_blocklist(item, directory)
+            fetch_blocklist(
+                item,
+                directory,
+                allow_private=bool(config.get("BLOCKLIST_ALLOW_PRIVATE_URLS")),
+            )
             refreshed.append(item.name)
         except Exception as exc:  # noqa: BLE001 - recorded on the row
             log.warning("blocklist %s could not be refreshed: %s", item.name, exc)

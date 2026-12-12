@@ -328,3 +328,114 @@ def test_apply_without_dnsdist_saves_the_file(app, tmp_path):
         text = handle.read()
     assert 'PoolAction("auth")' in text
     assert "setQueryRate(50," in text
+
+
+class TestListUrlGuard:
+    """A blocklist URL must not reach loopback, private or metadata addresses."""
+
+    @pytest.mark.parametrize(
+        "url",
+        [
+            "http://127.0.0.1/list.txt",
+            "http://[::1]/list.txt",
+            "http://169.254.169.254/latest/meta-data/",
+            "http://10.0.0.5/list.txt",
+            "http://[::ffff:127.0.0.1]/list.txt",
+            "ftp://example.com/list.txt",
+            "https://user:pw@example.com/list.txt",
+        ],
+    )
+    def test_rejects(self, url):
+        with pytest.raises(ValueError):
+            dm.check_list_url(url)
+
+    def test_private_allowed_when_configured(self):
+        assert dm.check_list_url("http://10.0.0.5/l.txt", allow_private=True)
+
+    def test_public_address(self):
+        assert dm.check_list_url("https://93.184.215.14/l.txt")
+
+    def test_redirect_to_private_is_refused(self, monkeypatch, tmp_path):
+        class Response:
+            is_redirect = True
+            headers = {"Location": "http://127.0.0.1/secret"}
+
+            def close(self):
+                pass
+
+        monkeypatch.setattr(dm.requests.Session, "get", lambda *a, **k: Response())
+        item = DnsdistBlocklist(id=1, name="l", url="https://93.184.215.14/l.txt")
+        with pytest.raises(ValueError):
+            dm.fetch_blocklist(item, str(tmp_path))
+        assert "not a public address" in item.last_error
+
+    def test_connects_to_the_checked_address(self, monkeypatch, tmp_path):
+        """A second DNS answer cannot redirect the download (DNS rebinding)."""
+        answers = iter(["93.184.215.14", "127.0.0.1"])
+
+        def fake_getaddrinfo(host, port, **kwargs):
+            return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", (next(answers), port))]
+
+        class Response:
+            is_redirect = False
+
+            def raise_for_status(self):
+                pass
+
+            def iter_content(self, size):
+                return [b"ads.example.com\n"]
+
+        seen = {}
+
+        def fake_get(session, url, headers, **kwargs):
+            seen["url"], seen["host"] = url, headers["Host"]
+            seen["adapter"] = session.get_adapter(url)
+            return Response()
+
+        monkeypatch.setattr(dm.socket, "getaddrinfo", fake_getaddrinfo)
+        monkeypatch.setattr(dm.requests.Session, "get", fake_get)
+        item = DnsdistBlocklist(id=1, name="l", url="https://lists.example.com/l.txt?x=1")
+        assert dm.fetch_blocklist(item, str(tmp_path)) == 1
+        assert seen["url"] == "https://93.184.215.14/l.txt?x=1"
+        assert seen["host"] == "lists.example.com"
+        assert seen["adapter"]._hostname == "lists.example.com"
+
+    def test_falls_back_to_the_next_checked_address(self, monkeypatch, tmp_path):
+        lookups = []
+
+        def fake_getaddrinfo(host, port, **kwargs):
+            lookups.append(host)
+            return [
+                (socket.AF_INET, socket.SOCK_STREAM, 6, "", ("93.184.215.14", port)),
+                (socket.AF_INET, socket.SOCK_STREAM, 6, "", ("93.184.215.15", port)),
+            ]
+
+        class Response:
+            is_redirect = False
+
+            def raise_for_status(self):
+                pass
+
+            def iter_content(self, size):
+                return [b"ads.example.com\n"]
+
+        tried = []
+
+        def fake_get(session, url, headers, **kwargs):
+            tried.append(url)
+            if "93.184.215.14" in url:
+                raise dm.requests.ConnectionError("unreachable")
+            return Response()
+
+        monkeypatch.setattr(dm.socket, "getaddrinfo", fake_getaddrinfo)
+        monkeypatch.setattr(dm.requests.Session, "get", fake_get)
+        item = DnsdistBlocklist(id=1, name="l", url="https://lists.example.com/l.txt")
+        assert dm.fetch_blocklist(item, str(tmp_path)) == 1
+        assert tried == ["https://93.184.215.14/l.txt", "https://93.184.215.15/l.txt"]
+        assert lookups == ["lists.example.com"]
+
+    def test_proxy_pool_verifies_the_list_hostname(self):
+        adapter = dm._PinnedHostAdapter("lists.example.com")
+        manager = adapter.proxy_manager_for("http://proxy.test:3128")
+        assert manager.connection_pool_kw["server_hostname"] == "lists.example.com"
+        assert manager.connection_pool_kw["assert_hostname"] == "lists.example.com"
