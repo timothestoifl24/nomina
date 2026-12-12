@@ -363,8 +363,39 @@ class TestListUrlGuard:
             def close(self):
                 pass
 
-        monkeypatch.setattr(dm.requests, "get", lambda *a, **k: Response())
+        monkeypatch.setattr(dm.requests.Session, "get", lambda *a, **k: Response())
         item = DnsdistBlocklist(id=1, name="l", url="https://93.184.215.14/l.txt")
         with pytest.raises(ValueError):
             dm.fetch_blocklist(item, str(tmp_path))
         assert "not a public address" in item.last_error
+
+    def test_connects_to_the_checked_address(self, monkeypatch, tmp_path):
+        """A second DNS answer cannot redirect the download (DNS rebinding)."""
+        answers = iter(["93.184.215.14", "127.0.0.1"])
+
+        def fake_getaddrinfo(host, port, **kwargs):
+            return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", (next(answers), port))]
+
+        class Response:
+            is_redirect = False
+
+            def raise_for_status(self):
+                pass
+
+            def iter_content(self, size):
+                return [b"ads.example.com\n"]
+
+        seen = {}
+
+        def fake_get(session, url, headers, **kwargs):
+            seen["url"], seen["host"] = url, headers["Host"]
+            seen["adapter"] = session.get_adapter(url)
+            return Response()
+
+        monkeypatch.setattr(dm.socket, "getaddrinfo", fake_getaddrinfo)
+        monkeypatch.setattr(dm.requests.Session, "get", fake_get)
+        item = DnsdistBlocklist(id=1, name="l", url="https://lists.example.com/l.txt?x=1")
+        assert dm.fetch_blocklist(item, str(tmp_path)) == 1
+        assert seen["url"] == "https://93.184.215.14/l.txt?x=1"
+        assert seen["host"] == "lists.example.com"
+        assert seen["adapter"]._hostname == "lists.example.com"
