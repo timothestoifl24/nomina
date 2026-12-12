@@ -131,6 +131,30 @@ ACME challenges:
 **Renew now** on the Encrypted DNS page forces a renewal, and the page shows
 lego's log.
 
+### Post-quantum key exchange
+
+DoT and DoH use the image's OpenSSL (3.5 on Debian trixie), which offers the
+hybrid post-quantum group `X25519MLKEM768` and prefers it by default, with
+`X25519` and the NIST curves as fallbacks for older clients. Clients that
+support it are protected against traffic recorded now and decrypted later
+with a quantum computer. The image build fails if the group is missing.
+
+`DNSDIST_TLS_GROUPS` overrides the list, in OpenSSL's format (see
+`openssl list -tls-groups` inside the container), for example
+`X25519MLKEM768:X25519:secp256r1` to pin it, or `X25519:secp256r1:secp384r1`
+if a middlebox breaks on the larger handshake. An invalid value stops dnsdist
+from starting. DoQ and DoH3 use quiche's own TLS stack and keep its defaults.
+
+What is not post-quantum yet, because the rest of the ecosystem is not:
+
+- **Certificates** are ECDSA P-256 (the self-signed one, and `ACME_KEY_TYPE`
+  `EC256` for Let's Encrypt). Public CAs do not issue post-quantum
+  certificates and clients would not accept them. Switching later is a
+  certificate change, not a code change: `ACME_KEY_TYPE` or your own files.
+- **DNSCrypt** uses X25519 and Ed25519, fixed by the protocol.
+- **SAML** signatures are RSA with SHA-256, the strongest python3-saml and
+  xmlsec offer; SHA-1 signed responses from the IdP are refused.
+
 ## Rules
 
 **Traffic → Rules.** Query rules run in order before blocklists and routing;
@@ -225,6 +249,7 @@ docker compose exec app dnsdist -c -C /etc/dnsdist/dnsdist.conf
 | `DNSDIST_*_LISTEN` | see above | Their addresses inside the container |
 | `DNSDIST_DOH_PATHS` | `/dns-query` | DoH paths |
 | `DNSDIST_TLS_HOSTNAME` | first `ACME_DOMAINS` entry | Name in the self-signed certificate |
+| `DNSDIST_TLS_GROUPS` | OpenSSL's default | DoT/DoH key-exchange groups, see [Post-quantum key exchange](#post-quantum-key-exchange) |
 | `DNSDIST_TLS_CERT_FILE` / `_KEY_FILE` | — | Your own certificate |
 | `DNSDIST_DNSCRYPT_PROVIDER` | `2.dnscrypt-cert.<hostname>` | DNSCrypt provider name |
 | `ACME_DOMAINS`, `ACME_EMAIL` | — | Let's Encrypt |

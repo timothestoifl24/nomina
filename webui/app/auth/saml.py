@@ -119,6 +119,9 @@ def build_settings(config: SamlConfig) -> dict[str, Any]:
             "wantNameIdEncrypted": config.want_name_id_encrypted,
             "wantAssertionsEncrypted": False,
             "requestedAuthnContext": False,
+            # Refuse SHA-1 signatures and digests from the IdP; what the SP
+            # signs itself uses the SHA-256 algorithms below.
+            "rejectDeprecatedAlgorithm": True,
             "signatureAlgorithm": "http://www.w3.org/2001/04/xmldsig-more#rsa-sha256",
             "digestAlgorithm": "http://www.w3.org/2001/04/xmlenc#sha256",
         },

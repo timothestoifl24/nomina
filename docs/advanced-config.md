@@ -329,6 +329,10 @@ validates the assertion.
 Attribute names are configurable: `SAML_ATTR_USERNAME`, `SAML_ATTR_EMAIL`,
 `SAML_ATTR_NAME`, `SAML_ATTR_GROUPS`.
 
+Signed requests use RSA-SHA256. Responses and assertions the IdP signs with
+SHA-1 are refused; configure the IdP for SHA-256 or stronger. Post-quantum
+signatures are not available in SAML tooling yet.
+
 ## Configuring PowerDNS itself
 
 Common settings have their own variables: `PDNS_DEFAULT_SOA_CONTENT`,

@@ -298,3 +298,154 @@ class TestProvisioningIsAudited:
             ).first()
             assert user is not None, "the user was not committed"
             assert entry is not None, "the audit entry was not committed"
+
+
+IDP_ENTITY_ID = "https://idp.example.com"
+
+
+@pytest.fixture(scope="module")
+def idp_keypair() -> tuple[str, str]:
+    """A throwaway RSA key and self-signed certificate for the test IdP, as PEM."""
+    import datetime
+
+    from cryptography import x509
+    from cryptography.hazmat.primitives import hashes, serialization
+    from cryptography.hazmat.primitives.asymmetric import rsa
+    from cryptography.x509.oid import NameOID
+
+    key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "idp.example.com")])
+    now = datetime.datetime.now(datetime.UTC)
+    cert = (
+        x509.CertificateBuilder()
+        .subject_name(name)
+        .issuer_name(name)
+        .public_key(key.public_key())
+        .serial_number(x509.random_serial_number())
+        .not_valid_before(now - datetime.timedelta(days=1))
+        .not_valid_after(now + datetime.timedelta(days=1))
+        .sign(key, hashes.SHA256())
+    )
+    key_pem = key.private_bytes(
+        serialization.Encoding.PEM,
+        serialization.PrivateFormat.TraditionalOpenSSL,
+        serialization.NoEncryption(),
+    ).decode()
+    return key_pem, cert.public_bytes(serialization.Encoding.PEM).decode()
+
+
+def _signed_saml_response(urls, key_pem, cert_pem, sign_algorithm, digest_algorithm) -> str:
+    """A base64 SAML response whose assertion the test IdP signs as asked."""
+    import base64
+    import datetime
+
+    from onelogin.saml2.utils import OneLogin_Saml2_Utils
+
+    now = datetime.datetime.now(datetime.UTC)
+    issued = now.strftime("%Y-%m-%dT%H:%M:%SZ")
+    later = (now + datetime.timedelta(minutes=5)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    earlier = (now - datetime.timedelta(minutes=5)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    assertion = f"""<saml:Assertion xmlns:saml="urn:oasis:names:tc:SAML:2.0:assertion" \
+ID="_assertion1" Version="2.0" IssueInstant="{issued}">
+<saml:Issuer>{IDP_ENTITY_ID}</saml:Issuer>
+<saml:Subject>
+<saml:NameID Format="urn:oasis:names:tc:SAML:1.1:nameid-format:unspecified">alice</saml:NameID>
+<saml:SubjectConfirmation Method="urn:oasis:names:tc:SAML:2.0:cm:bearer">
+<saml:SubjectConfirmationData NotOnOrAfter="{later}" Recipient="{urls["acs"]}"/>
+</saml:SubjectConfirmation>
+</saml:Subject>
+<saml:Conditions NotBefore="{earlier}" NotOnOrAfter="{later}">
+<saml:AudienceRestriction><saml:Audience>{urls["entity_id"]}</saml:Audience></saml:AudienceRestriction>
+</saml:Conditions>
+<saml:AuthnStatement AuthnInstant="{issued}" SessionIndex="_session1">
+<saml:AuthnContext><saml:AuthnContextClassRef>\
+urn:oasis:names:tc:SAML:2.0:ac:classes:Password</saml:AuthnContextClassRef></saml:AuthnContext>
+</saml:AuthnStatement>
+<saml:AttributeStatement>
+<saml:Attribute Name="username"><saml:AttributeValue>alice</saml:AttributeValue></saml:Attribute>
+</saml:AttributeStatement>
+</saml:Assertion>"""
+    signed = OneLogin_Saml2_Utils.add_sign(
+        assertion,
+        key_pem,
+        cert_pem,
+        sign_algorithm=sign_algorithm,
+        digest_algorithm=digest_algorithm,
+    )
+    if isinstance(signed, bytes):
+        signed = signed.decode()
+    signed = signed.split("?>", 1)[-1] if signed.startswith("<?xml") else signed
+    response = f"""<samlp:Response xmlns:samlp="urn:oasis:names:tc:SAML:2.0:protocol" \
+xmlns:saml="urn:oasis:names:tc:SAML:2.0:assertion" ID="_response1" Version="2.0" \
+IssueInstant="{issued}" Destination="{urls["acs"]}">
+<saml:Issuer>{IDP_ENTITY_ID}</saml:Issuer>
+<samlp:Status><samlp:StatusCode Value="urn:oasis:names:tc:SAML:2.0:status:Success"/></samlp:Status>
+{signed}
+</samlp:Response>"""
+    return base64.b64encode(response.encode()).decode()
+
+
+class TestSamlSettings:
+    def test_sha1_from_the_idp_is_refused_and_sha256_is_used(self, app):
+        from onelogin.saml2.constants import OneLogin_Saml2_Constants as C
+
+        from app.auth.saml import build_settings
+        from app.config import SamlConfig
+
+        config = SamlConfig(
+            enabled=True,
+            idp_entity_id="https://idp.example.com",
+            idp_sso_url="https://idp.example.com/sso",
+            idp_x509_cert="MIIB",
+        )
+        with app.test_request_context("/"):
+            security = build_settings(config)["security"]
+        assert security["rejectDeprecatedAlgorithm"] is True
+        assert security["signatureAlgorithm"] == C.RSA_SHA256
+        assert security["digestAlgorithm"] == C.SHA256
+
+
+class TestSamlSignedResponses:
+    """Signed responses through complete_login, as the ACS endpoint handles them."""
+
+    def _login(self, app, idp_keypair, sign_algorithm, digest_algorithm):
+        from app.auth.saml import complete_login, sp_urls
+        from app.config import SamlConfig
+
+        key_pem, cert_pem = idp_keypair
+        config = SamlConfig(
+            enabled=True,
+            idp_entity_id=IDP_ENTITY_ID,
+            idp_sso_url=f"{IDP_ENTITY_ID}/sso",
+            idp_x509_cert=cert_pem,
+        )
+        with app.test_request_context("/"):
+            urls = sp_urls()
+        acs_path = urls["acs"].split("://", 1)[1].split("/", 1)[1]
+        body = _signed_saml_response(urls, key_pem, cert_pem, sign_algorithm, digest_algorithm)
+        with app.test_request_context("/" + acs_path, method="POST", data={"SAMLResponse": body}):
+            from flask import request
+
+            return complete_login(config, request)
+
+    def test_sha256_signed_response_is_accepted(self, app, idp_keypair):
+        from onelogin.saml2.constants import OneLogin_Saml2_Constants as C
+
+        claim = self._login(app, idp_keypair, C.RSA_SHA256, C.SHA256)
+        assert claim.username == "alice"
+
+    def test_sha1_signature_is_refused(self, app, idp_keypair):
+        from onelogin.saml2.constants import OneLogin_Saml2_Constants as C
+
+        from app.auth.saml import SamlError
+
+        with pytest.raises(SamlError, match="Deprecated signature algorithm"):
+            self._login(app, idp_keypair, C.RSA_SHA1, C.SHA256)
+
+    def test_sha1_digest_is_refused(self, app, idp_keypair):
+        from onelogin.saml2.constants import OneLogin_Saml2_Constants as C
+
+        from app.auth.saml import SamlError
+
+        with pytest.raises(SamlError, match="Deprecated digest algorithm"):
+            self._login(app, idp_keypair, C.RSA_SHA256, C.SHA1)
