@@ -774,8 +774,8 @@ def compile_blocklist(item: DnsdistBlocklist, directory: str, text: str | None =
     )
 
 
-def _resolve_list_url(url: str, allow_private: bool = False) -> tuple[SplitResult, str]:
-    """Check ``url`` and return its parts and the one address to connect to.
+def _resolve_list_url(url: str, allow_private: bool = False) -> tuple[SplitResult, list[str]]:
+    """Check ``url`` and return its parts and the addresses to connect to.
 
     Only http(s), no credentials in the URL, and -- unless ``allow_private``
     (BLOCKLIST_ALLOW_PRIVATE_URLS) -- every address the host resolves to must
@@ -805,7 +805,8 @@ def _resolve_list_url(url: str, allow_private: bool = False) -> tuple[SplitResul
                     f"{parts.hostname} resolves to {address}, which is not a public "
                     "address; set BLOCKLIST_ALLOW_PRIVATE_URLS=true to allow it"
                 )
-    return parts, str(addresses[0])
+    # Keep the resolver's order, drop repeats (one entry per socket type).
+    return parts, list(dict.fromkeys(str(address) for address in addresses))
 
 
 def check_list_url(url: str, allow_private: bool = False) -> str:
@@ -826,6 +827,12 @@ class _PinnedHostAdapter(HTTPAdapter):
         kwargs["assert_hostname"] = self._hostname
         super().init_poolmanager(*args, **kwargs)
 
+    def proxy_manager_for(self, proxy, **proxy_kwargs):
+        # With HTTPS_PROXY set, requests uses a separate pool from this one.
+        proxy_kwargs["server_hostname"] = self._hostname
+        proxy_kwargs["assert_hostname"] = self._hostname
+        return super().proxy_manager_for(proxy, **proxy_kwargs)
+
 
 def _pinned_get(session: requests.Session, parts: SplitResult, address: str) -> requests.Response:
     """GET ``parts`` from ``address``, keeping its name for Host and TLS."""
@@ -845,6 +852,20 @@ def _pinned_get(session: requests.Session, parts: SplitResult, address: str) -> 
     )
 
 
+def _get_first_reachable(
+    session: requests.Session, parts: SplitResult, addresses: list[str]
+) -> requests.Response:
+    """GET from each checked address in turn until one connects."""
+    for address in addresses[:-1]:
+        try:
+            return _pinned_get(session, parts, address)
+        except requests.ConnectionError as exc:
+            log.info(
+                "%s via %s unreachable, trying the next address: %s", parts.hostname, address, exc
+            )
+    return _pinned_get(session, parts, addresses[-1])
+
+
 #: How many redirects a list download may follow; each target is checked.
 MAX_LIST_REDIRECTS = 5
 
@@ -860,9 +881,9 @@ def fetch_blocklist(
     try:
         url = item.url
         for _ in range(MAX_LIST_REDIRECTS + 1):
-            parts, address = _resolve_list_url(url, allow_private)
+            parts, addresses = _resolve_list_url(url, allow_private)
             with requests.Session() as session:
-                response = _pinned_get(session, parts, address)
+                response = _get_first_reachable(session, parts, addresses)
                 if response.is_redirect:
                     location = response.headers.get("Location", "")
                     response.close()
