@@ -1,10 +1,20 @@
 name: CI
 
+# A change that touches only the docs site or Markdown files skips the tests
+# and the image build; docs.yml builds and deploys those on its own.
 on:
   push:
     branches: [main, develop, 'claude/**']
+    paths: &code-paths
+      - '**'
+      - '!docs/**'
+      - '!**/*.md'
+      # The tests check this generated file against the API code, so a change
+      # to it alone must still run them.
+      - 'docs/public/openapi.json'
   pull_request:
     branches: [main, develop]
+    paths: *code-paths
   workflow_dispatch:
 
 concurrency:
