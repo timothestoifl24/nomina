@@ -96,3 +96,11 @@
 .vp-doc td:first-child code {
   white-space: nowrap;
 }
+
+/* Mermaid sizes each HTML label for its own 1.5 line height, but the label
+   text sits in a <p> that picks up .vp-doc p's 28px line height and margins,
+   so the text grows taller than its box and the bottom gets cut off. */
+.vp-doc .mermaid foreignObject p {
+  line-height: inherit;
+  margin: 0;
+}
