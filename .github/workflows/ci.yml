@@ -316,7 +316,6 @@ jobs:
           curl -fsS -c "$jar" -b "$jar" http://localhost:9191/setup/instance -o /tmp/instance.html
           curl -fsS -c "$jar" -b "$jar" -o /dev/null -X POST http://localhost:9191/setup/instance \
             --data-urlencode "csrf_token=$(csrf /tmp/instance.html)" \
-            --data-urlencode "site_name=CI DNS" \
             --data-urlencode "nameservers=ns1.smoke.test"
           curl -fsS -c "$jar" -b "$jar" http://localhost:9191/setup/done -o /tmp/done.html
           grep -q "all set" /tmp/done.html
@@ -330,7 +329,7 @@ jobs:
           # From a page that does not itself reconcile forwarding.
           curl -fsS -b "$jar" http://localhost:9191/zones/ -o /tmp/zones.html
           csrf /tmp/zones.html > /tmp/panel.csrf
-          grep -q "CI DNS" /tmp/zones.html
+          grep -q "Zones · Nomina" /tmp/zones.html
 
       - name: Create zones through the REST API and resolve them over real DNS
         run: |

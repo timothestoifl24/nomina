@@ -2,17 +2,18 @@
 #
 # The release workflow calls the generate-notes API, which reads this file and
 # sorts every PR merged since the previous tag into the sections below. A PR
-# lands in the first category whose labels it carries, so the order matters:
-# `dependencies` outranks `bug` because Dependabot labels its pull requests
-# with both, and they read as dependency bumps rather than as fixes.
+# lands in the first category whose labels it carries, so the order matters.
+# Labels come from .github/labeler.yml (by changed files) and by hand; the
+# set matches the other timothestoifl24 projects.
 #
 # The hand-written summary in CHANGELOG.md is what the release leads with; this
 # is the exhaustive list underneath it, and it is what catches the PRs nobody
 # remembered to write down.
 changelog:
   exclude:
+    authors:
+      - github-actions[bot]
     labels:
-      # Nothing a reader of the release notes would act on.
       - skip-changelog
       - duplicate
       - invalid
@@ -20,40 +21,23 @@ changelog:
 
   categories:
     - title: Breaking changes
-      labels:
-        - breaking
-
+      labels: [breaking-change]
     - title: Security
-      labels:
-        - security
-
-    - title: Features
-      labels:
-        - feature
-        - enhancement
-
-    - title: Dependencies
-      labels:
-        - dependencies
-
-    - title: Fixes
-      labels:
-        - bug
-        - fix
-
+      labels: [security]
+    - title: New features
+      labels: [enhancement]
+    - title: Bug fixes
+      labels: [bug]
+    - title: Performance
+      labels: [performance]
+    - title: API
+      labels: [api]
     - title: Documentation
-      labels:
-        - docs
-        - documentation
-
-    - title: Build and CI
-      labels:
-        - ci
-        - github-actions
-
+      labels: [documentation]
+    - title: Maintenance
+      labels: [refactor, tests, chore, dependencies, github_actions]
     # Everything that carried no label at all. Deliberately last and
     # deliberately present: a silently dropped PR is worse than an untidy
     # section, and this is the prompt to go and label it.
     - title: Other changes
-      labels:
-        - "*"
+      labels: ["*"]

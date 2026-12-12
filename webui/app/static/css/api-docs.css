@@ -1,12 +1,105 @@
-/* The strip above Swagger UI on /api/docs. */
-body { margin: 0; }
-.api-docs-header {
-  display: flex;
-  gap: 1.5rem;
-  align-items: center;
-  padding: 0.75rem 1.25rem;
-  background: #0f172a;
-  color: #e2e8f0;
-  font: 14px/1.4 system-ui, sans-serif;
+/* /api/docs: Swagger UI under a Nomina header bar. */
+@font-face {
+  font-family: "Inter";
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url("../vendor/fonts/inter-latin-wght-normal.woff2") format("woff2");
 }
-.api-docs-header a { color: #93c5fd; }
+
+:root {
+  --nomina-primary: #3D348B;
+  --nomina-accent: #7678ED;
+  --nomina-accent-light: #B8B9F8;
+  --nomina-amber: #F7B801;
+  --nomina-ink: #1B1B3A;
+  --nomina-ink-deep: #15152E;
+  --nomina-paper: #F5F3FF;
+}
+
+body { margin: 0; background: #fff; }
+
+/* ------------------------------------------------------------ header -- */
+.api-bar {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  gap: 1.5rem;
+  padding: 0.75rem 1.5rem;
+  background: var(--nomina-ink);
+  border-bottom: 1px solid rgba(118, 120, 237, 0.25);
+  box-shadow: 0 6px 24px rgba(21, 21, 46, 0.18);
+  color: var(--nomina-paper);
+  font: 14px/1.4 "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+.api-bar a { color: var(--nomina-accent-light); }
+.api-bar a:hover { color: #fff; }
+
+.api-bar-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.45rem 0.9rem;
+  border-radius: 8px;
+  background: rgba(118, 120, 237, 0.16);
+  border: 1px solid rgba(118, 120, 237, 0.35);
+  color: #fff !important;
+  font-weight: 500;
+  text-decoration: none;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+.api-bar-back:hover,
+.api-bar-back:focus-visible {
+  background: var(--nomina-primary);
+  border-color: var(--nomina-accent);
+}
+.api-bar-back:focus-visible {
+  outline: 2px solid var(--nomina-accent-light);
+  outline-offset: 2px;
+}
+
+.api-bar-brand {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+.api-bar-brand img { display: block; height: 24px; width: auto; }
+.api-bar-divider {
+  width: 1px;
+  height: 20px;
+  background: rgba(245, 243, 255, 0.2);
+}
+.api-bar-title {
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+.api-bar-hint {
+  margin: 0 0 0 auto;
+  color: rgba(245, 243, 255, 0.75);
+}
+.api-bar-hint i { color: var(--nomina-amber); margin-right: 0.35rem; }
+.api-bar-hint strong { color: #fff; font-weight: 600; }
+
+@media (max-width: 860px) {
+  .api-bar { flex-wrap: wrap; gap: 0.75rem 1rem; }
+  .api-bar-hint { margin-left: 0; flex-basis: 100%; }
+}
+
+/* ------------------------------------------- Swagger UI, in the palette -- */
+.swagger-ui,
+.swagger-ui .info .title,
+.swagger-ui .opblock-tag {
+  font-family: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+.swagger-ui .info .title small.version-stamp { background: var(--nomina-primary); }
+.swagger-ui .btn.authorize {
+  color: var(--nomina-primary);
+  border-color: var(--nomina-primary);
+}
+.swagger-ui .btn.authorize svg { fill: var(--nomina-primary); }
+.swagger-ui .info a,
+.swagger-ui .opblock-tag small a { color: var(--nomina-primary); }
+.swagger-ui .scheme-container { box-shadow: 0 1px 2px rgba(27, 27, 58, 0.08); }

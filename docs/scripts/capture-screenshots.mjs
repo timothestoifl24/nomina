@@ -75,7 +75,6 @@ async function setup(page) {
   await page.fill('#password_confirm', PASSWORD)
   await shot(page, 'setup-admin')
   await Promise.all([page.waitForURL(`${BASE}/setup/instance`), page.click('button[type=submit]')])
-  await page.fill('#site_name', 'Example DNS')
   await page.fill('#nameservers', 'ns1.example.com\nns2.example.com')
   await shot(page, 'setup-instance')
   await Promise.all([page.waitForURL(`${BASE}/setup/done`), page.click('button[type=submit]')])
@@ -331,6 +330,10 @@ await shot(page, 'settings', { fullPage: true })
 
 await page.goto(`${BASE}/profile/`)
 await shot(page, 'profile')
+
+await page.goto(`${BASE}/profile/tokens`)
+await page.fill('#token_name', 'terraform')
+await shot(page, 'profile-tokens')
 
 // The sign-in page again, now that a provider exists -- in a fresh context so
 // there is no session. This is the capture that ships; the earlier one only

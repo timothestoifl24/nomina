@@ -530,7 +530,6 @@ def build_config() -> dict:
         "DB_SCHEMA": env_str("DB_SCHEMA", "pdnsadmin"),
         "DB_MODE": env_str("DB_MODE", "internal").lower(),
         "BASE_URL": env_str("BASE_URL").rstrip("/"),
-        "SITE_NAME": env_str("SITE_NAME", "Nomina"),
         # PowerDNS HTTP API
         "PDNS_API_URL": env_str("PDNS_API_URL", "http://pdns:8081").rstrip("/"),
         "PDNS_API_KEY": env_secret("PDNS_API_KEY"),

@@ -55,7 +55,6 @@ services:
       DNSDIST_ACL: ${DNSDIST_ACL:-}
       # Per-client rate limit on the non-recursive path. 0 turns it off.
       DNSDIST_MAX_QPS_PER_IP: ${DNSDIST_MAX_QPS_PER_IP:-50}
-      SITE_NAME: ${SITE_NAME:-Nomina}
       BASE_URL: ${BASE_URL:-}
       # Set to true once the panel is behind HTTPS; a secure cookie is not
       # sent over plain HTTP, which would break login entirely.

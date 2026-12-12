@@ -55,6 +55,8 @@ but it is not `docker compose pull`.
   with `compose.secrets.yml` so the existing database passwords are used.
 - `BACKEND_SUBNET` and `PDNS_STATIC_IP` are gone; there is no fixed-address
   network any more.
+- `SITE_NAME` is gone, and the setup wizard no longer asks for an instance
+  name: the panel always shows the Nomina logo and name.
 
 ### Added
 

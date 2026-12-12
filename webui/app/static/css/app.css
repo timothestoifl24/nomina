@@ -51,11 +51,15 @@
   --tblr-primary-rgb: var(--brand-primary-rgb);
   --tblr-primary-darken: #2E2770;
   --tblr-primary-text-emphasis: #241F5C;
-  --tblr-primary-bg-subtle: #e8eefd;
+  --tblr-primary-bg-subtle: #ECEBFA;
   --tblr-primary-border-subtle: #C9C5F0;
   --tblr-primary-lt: rgba(var(--brand-primary-rgb), 0.1);
   --tblr-teal: #14b8a6;
   --tblr-teal-rgb: 20, 184, 166;
+  /* Tabler's own blue (bg-blue-lt badges) follows the brand indigo. */
+  --tblr-blue: var(--brand-primary);
+  --tblr-blue-rgb: var(--brand-primary-rgb);
+  --tblr-blue-lt: rgba(var(--brand-primary-rgb), 0.1);
   --tblr-warning: #f59e0b;
   --tblr-warning-rgb: 245, 158, 11;
   --tblr-danger: #e11d48;
@@ -73,18 +77,21 @@
   --tblr-border-radius: 8px;
   --tblr-border-radius-lg: 12px;
   --tblr-card-border-radius: 12px;
-  --tblr-body-bg: #f5f7fb;
+  --tblr-body-bg: #F7F6FD;
 }
 
 [data-bs-theme="dark"] {
-  --tblr-primary: #6aa6ff;
+  --tblr-primary: #7678ED;
   --tblr-primary-rgb: 118, 120, 237;
   --tblr-primary-text-emphasis: #B8B9F8;
   --tblr-primary-bg-subtle: rgba(118, 120, 237, 0.14);
   --tblr-primary-lt: rgba(118, 120, 237, 0.14);
-  --tblr-link-color: #6aa6ff;
+  --tblr-link-color: #7678ED;
   --tblr-link-color-rgb: 118, 120, 237;
   --tblr-link-hover-color: #B8B9F8;
+  --tblr-blue: #7678ED;
+  --tblr-blue-rgb: 118, 120, 237;
+  --tblr-blue-lt: rgba(118, 120, 237, 0.16);
   --tblr-body-bg: #15152E;
   --tblr-bg-surface: #1B1B3A;
   --tblr-bg-surface-secondary: #25254D;
@@ -126,6 +133,16 @@ body.brand {
   border-radius: 8px;
   flex: none;
 }
+/* The nomina. wordmark: sized by height, the width follows the artwork. */
+.brand-wordmark {
+  height: 30px;
+  width: auto;
+  display: block;
+}
+.brand-wordmark-lg {
+  height: 56px;
+  width: auto;
+}
 .brand-mark-lg {
   border-radius: 16px;
   box-shadow: 0 10px 30px rgba(var(--brand-primary-rgb), 0.35);
@@ -144,6 +161,19 @@ body.brand-auth {
     var(--tblr-body-bg);
   min-height: 100vh;
 }
+/* Tabler's page-center centres with justify-content, which pushes the top of
+   a card taller than the window above the viewport, out of scroll reach.
+   Auto margins centre the same way when there is room and start at the top
+   when there is not. */
+.page-center {
+  justify-content: flex-start;
+  /* Breathing room above the logo when the card fills the window. */
+  padding-block: 2.5rem;
+}
+.page-center > .container,
+.page-center > .container-tight {
+  margin-block: auto;
+}
 .setup-steps {
   display: flex;
   gap: 0.5rem;
@@ -161,7 +191,7 @@ body.brand-auth {
 
 /* ---------------------------------------------------------- components -- */
 .card {
-  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+  box-shadow: 0 1px 2px rgba(27, 27, 58, 0.05);
 }
 .page-title i,
 .card-title i {
@@ -250,4 +280,126 @@ body.brand-auth {
   .page-center .container-tight {
     padding-inline: 1rem;
   }
+}
+
+/* ------------------------------------------------------ sidebar footer -- */
+/* On wide screens the menu fills the sidebar's height and the footer (REST
+   API, then the signed-in user and the light/dark switch) sits at the very
+   bottom. */
+@media (min-width: 992px) {
+  /* The sidebar is fixed top-to-bottom; let its content column fill it. */
+  .navbar-vertical.navbar-expand-lg {
+    align-items: stretch;
+  }
+  .navbar-vertical.navbar-expand-lg > .container-fluid {
+    min-height: 100vh;
+    flex-wrap: nowrap;
+  }
+  .navbar-vertical.navbar-expand-lg .navbar-collapse {
+    flex-grow: 1;
+    display: flex !important;
+    flex-direction: column;
+  }
+  .navbar-vertical .sidebar-footer {
+    margin-top: auto;
+  }
+}
+.navbar-vertical .sidebar-footer {
+  border-top: 1px solid rgba(148, 163, 184, 0.12);
+  padding-top: 0.5rem;
+}
+.navbar-vertical .sidebar-footer .navbar-nav {
+  flex-grow: 0;
+}
+.sidebar-user {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0.5rem 0.75rem 0.75rem;
+  padding: 0.5rem;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.04);
+}
+.sidebar-user-menu {
+  flex: 1;
+  min-width: 0;
+}
+.sidebar-user-toggle {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  color: #F5F3FF;
+  text-decoration: none;
+  border-radius: 8px;
+}
+.sidebar-user-toggle:hover {
+  color: #fff;
+  text-decoration: none;
+}
+.sidebar-user-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.25;
+}
+.sidebar-user-name {
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.sidebar-user-role {
+  font-size: 0.75rem;
+  color: rgba(245, 243, 255, 0.6);
+}
+/* Tabler flattens dropdowns inside the sidebar; this one floats above the
+   user card instead. */
+.navbar-vertical .navbar-collapse .sidebar-user .dropdown-menu {
+  position: absolute !important;
+  inset: auto auto calc(100% + 0.5rem) -0.5rem !important;
+  transform: none !important;
+  min-width: 12rem;
+  margin: 0;
+  padding: 0.25rem 0;
+  background: #24244A;
+  border: 1px solid rgba(118, 120, 237, 0.3);
+  border-radius: 10px;
+  box-shadow: 0 12px 32px rgba(10, 10, 30, 0.45);
+}
+.navbar-vertical .sidebar-user .dropdown-item {
+  padding: 0.5rem 1rem;
+  color: #F5F3FF;
+}
+.navbar-vertical .sidebar-user .dropdown-item:hover {
+  background: rgba(118, 120, 237, 0.2);
+}
+.navbar-vertical .sidebar-user .dropdown-item.text-danger {
+  color: #ff8a8a !important;
+}
+.sidebar-theme {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2rem;
+  height: 2rem;
+  flex: none;
+  border-radius: 8px;
+  color: rgba(245, 243, 255, 0.75);
+}
+.sidebar-theme:hover,
+.sidebar-theme:focus-visible {
+  color: #fff;
+  background: rgba(118, 120, 237, 0.25);
+}
+
+/* ------------------------------------------------------ footer GitHub -- */
+.footer-github {
+  color: var(--tblr-body-color);
+  border-color: var(--tblr-border-color);
+}
+.footer-github:hover,
+.footer-github:focus-visible {
+  color: #fff;
+  background: var(--brand-primary, #3D348B);
+  border-color: var(--brand-primary, #3D348B);
 }

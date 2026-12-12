@@ -19,11 +19,10 @@ A fresh install has no users, so every page leads here. The setup token comes
 from the container log (`docker compose logs app`) and proves you are the one
 running the container; the account you create is the first administrator.
 
-[![Step two: the instance name and default nameservers](/screenshots/setup-instance.png)](/screenshots/setup-instance.png)
+[![Step two: the default nameservers](/screenshots/setup-instance.png)](/screenshots/setup-instance.png)
 
-Step two names the instance — the name in the sidebar and the browser tab —
-and sets the nameservers that pre-fill every new zone. Both can be changed
-later.
+Step two sets the nameservers that pre-fill every new zone. They can be
+changed later.
 
 [![Step three: ready, with buttons to create the first zone or go to the dashboard](/screenshots/setup-done.png)](/screenshots/setup-done.png)
 
@@ -199,18 +198,27 @@ their history.
 
 ## My profile
 
-[![The profile page, with details, password change, and the signed-in user's own activity](/screenshots/profile.png)](/screenshots/profile.png)
+[![The profile page, with details, access and the signed-in user's own activity](/screenshots/profile.png)](/screenshots/profile.png)
 
-Everyone gets this page: their own details, a password change, and a summary of
-what their account can reach — role, sign-in method, and how many zones. The
-activity list is their own audit entries, so people can see what they did without
-needing the administrator's log.
+Everyone gets this page: their own details and a summary of what their account
+can reach — role, sign-in method, and how many zones. The activity list is their
+own audit entries, so people can see what they did without needing the
+administrator's log.
 
-The password form is where the first-run administrator changes the password the
-setup script printed. For accounts that come from LDAP, OAuth or SAML, both forms
+*Change password*, at the top, opens the password form in a window. It's where
+the first-run administrator changes the password the setup script printed. For
+accounts that come from LDAP, OAuth or SAML, the button is gone and the details
 are replaced by a note naming the provider: those details are owned by the
 identity provider and refreshed at every sign-in, so editing them here would be
 misleading.
+
+### API tokens
+
+[![The API tokens page, listing personal tokens with the form to create one](/screenshots/profile-tokens.png)](/screenshots/profile-tokens.png)
+
+Personal tokens for the REST API have their own page, reached from *API tokens*
+on the profile or in the user menu. A new token is shown once, right after it is
+created; the list shows each token's scope, expiry and last use, with *Revoke*.
 
 ## Settings
 

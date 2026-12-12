@@ -1,9 +1,9 @@
 """Settings an administrator can change in the panel, stored in app_settings.
 
 The environment stays the place for anything that needs a restart to apply.
-These are the few values the setup wizard asks for -- the instance name and
-the default nameservers -- which are better chosen in the browser than in an
-.env file. A value stored here wins over the environment default.
+The setup wizard asks for the default nameservers here, which are better
+chosen in the browser than in an .env file. A value stored here wins over the
+environment default.
 """
 
 from __future__ import annotations
@@ -13,7 +13,6 @@ from flask import current_app, g
 from .database import get_session
 from .models import AppSetting
 
-SITE_NAME = "site.name"
 DEFAULT_NAMESERVERS = "zones.default_nameservers"
 
 
@@ -40,10 +39,6 @@ def put(key: str, value: str) -> None:
         row.value = value
     db.commit()
     _cache()[key] = value
-
-
-def site_name() -> str:
-    return get(SITE_NAME) or current_app.config["SITE_NAME"]
 
 
 def default_nameservers() -> list[str]:

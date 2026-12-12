@@ -1,17 +1,10 @@
 {% extends "setup/_layout.html" %}
 {% block card %}
-  <h2 class="h3 mb-1"><i class="fa-solid fa-sliders text-primary me-2"></i>Name your instance</h2>
-  <p class="text-secondary mb-4">You can change both later. Nothing here touches DNS yet.</p>
+  <h2 class="h3 mb-1"><i class="fa-solid fa-server text-primary me-2"></i>Default nameservers</h2>
+  <p class="text-secondary mb-4">You can change this later. Nothing here touches DNS yet.</p>
 
   <form method="post" action="{{ url_for('setup.instance') }}" novalidate>
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-
-    <div class="mb-3">
-      <label class="form-label" for="site_name">Instance name</label>
-      <input type="text" id="site_name" name="site_name" class="form-control"
-             value="{{ form.site_name }}" maxlength="80">
-      <div class="form-hint">Shown in the sidebar and the browser tab.</div>
-    </div>
 
     <div class="mb-4">
       <label class="form-label" for="nameservers">Default nameservers</label>
