@@ -1,10 +1,11 @@
 <p align="center">
   <a href="https://nomina.timothestoifl24.dev">
-    <img src="https://raw.githubusercontent.com/timothestoifl24/nomina/main/branding/icon.svg" alt="" width="96" height="96">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="branding/logo-wordmark-dark.svg">
+      <img src="branding/logo-wordmark-light.svg" alt="Nomina" height="72">
+    </picture>
   </a>
 </p>
-
-<h1 align="center">Nomina</h1>
 
 <p align="center">
   Authoritative DNS, forwarding and DNSSEC with a friendly admin panel —<br>
