@@ -415,6 +415,14 @@ The page then shows the **DS records** to hand to your registrar or parent zone.
 Until those are published, the zone is signed but the chain of trust is not
 complete.
 
+The key's algorithm is PowerDNS's `default-ksk-algorithm`: `ecdsa256`
+(ECDSAP256SHA256, algorithm 13) unless you change it, for example
+`PDNS_SETTING_default_ksk_algorithm=ed25519` (see
+[Configuring PowerDNS itself](/advanced-config#configuring-powerdns-itself)).
+The setting only applies to keys created afterwards; zones already signed keep
+their keys until you roll them over. No post-quantum DNSSEC algorithm is
+standardised yet; when one is, switching new keys to it is this one setting.
+
 **Disabling** deletes every signing key and then unsets DNSSEC on the zone.
 Remove the DS records from the parent *first* and wait for them to expire from
 caches, or validating resolvers will fail the zone rather than fall back to

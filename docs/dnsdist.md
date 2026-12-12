@@ -143,7 +143,14 @@ with a quantum computer. The image build fails if the group is missing.
 `openssl list -tls-groups` inside the container), for example
 `X25519MLKEM768:X25519:secp256r1` to pin it, or `X25519:secp256r1:secp384r1`
 if a middlebox breaks on the larger handshake. An invalid value stops dnsdist
-from starting. DoQ and DoH3 use quiche's own TLS stack and keep its defaults.
+from starting.
+
+DoQ and DoH3 do not use OpenSSL: they run on the BoringSSL built into
+dnsdist's quiche library, which `DNSDIST_TLS_GROUPS` does not reach. In the
+dnsdist 2.1 packages that BoringSSL predates ML-KEM, so these two listeners
+negotiate `X25519` or a NIST curve. Newer quiche releases bring a BoringSSL
+that prefers `X25519MLKEM768`; the image build log says which one you have
+(`DoQ/DoH3: ...`). Use DoT or DoH where post-quantum key exchange matters.
 
 What is not post-quantum yet, because the rest of the ecosystem is not:
 
@@ -152,6 +159,9 @@ What is not post-quantum yet, because the rest of the ecosystem is not:
   certificates and clients would not accept them. Switching later is a
   certificate change, not a code change: `ACME_KEY_TYPE` or your own files.
 - **DNSCrypt** uses X25519 and Ed25519, fixed by the protocol.
+- **DNSSEC** keys are ECDSA P-256 (algorithm 13) by default; no post-quantum
+  DNSSEC algorithm is standardised. See [DNSSEC](/guide#dnssec) for choosing
+  the algorithm.
 - **SAML** signatures are RSA with SHA-256, the strongest python3-saml and
   xmlsec offer; SHA-1 signed responses from the IdP are refused.
 
@@ -257,6 +267,7 @@ docker compose exec app dnsdist -c -C /etc/dnsdist/dnsdist.conf
 | `ACME_DNS_PROVIDER` | `pdns` | Any lego DNS provider |
 | `ACME_STAGING` | `false` | Use the staging CA |
 | `ACME_SERVER` | `letsencrypt` | Another ACME CA (lego shortcode or URL) |
+| `ACME_KEY_TYPE` | `EC256` | Certificate key type (lego `--key-type`, e.g. `EC384`, `RSA4096`) |
 | `DNSDIST_EBPF` | `false` | Kernel filtering (needs capabilities) |
 | `DNSDIST_SNMP`, `DNSDIST_SNMP_MASTER_SOCKET` | `false`, `/var/agentx/master` | SNMP agent |
 | `DNSDIST_CARBON_SERVER`, `_NAME`, `_INTERVAL` | —, `powerdns`, `30` | Carbon export |
