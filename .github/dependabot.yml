@@ -181,3 +181,11 @@ updates:
         update-types:
           - minor
           - patch
+    ignore:
+      # Mermaid 12 waits for vitepress-plugin-mermaid: 2.0.17 (the latest)
+      # declares mermaid "10 || 11" as a peer, so `npm ci` fails with ERESOLVE.
+      # When upgrading together, also drop 'fastdom' from optimizeDeps in
+      # .vitepress/config.mts -- mermaid 12 no longer depends on it.
+      - dependency-name: mermaid
+        update-types:
+          - version-update:semver-major
