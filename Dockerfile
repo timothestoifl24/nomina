@@ -223,6 +223,11 @@ RUN set -eux; \
     dnsdist --version | tee /dev/stderr | grep -q 'dns-over-quic'; \
     dnsdist --version | grep -q 'dns-over-http3'; \
     dnsdist --version | grep -q 'dnscrypt'; \
+    # Post-quantum key exchange on DoT and DoH: dnsdist uses the system
+    # OpenSSL, which from 3.5 offers the hybrid X25519MLKEM768 group and
+    # prefers it by default. Log the version and fail without the group.
+    openssl version | tee /dev/stderr; \
+    openssl list -tls1_3 -tls-groups | tee /dev/stderr | grep -qw 'X25519MLKEM768'; \
     # And never ship another PostgreSQL major than the one asked for.
     "/usr/lib/postgresql/${POSTGRES_MAJOR}/bin/postgres" --version | tee /dev/stderr | grep -q " ${POSTGRES_MAJOR}\."; \
     rm -rf /var/lib/apt/lists/*; \

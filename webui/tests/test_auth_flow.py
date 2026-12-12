@@ -298,3 +298,23 @@ class TestProvisioningIsAudited:
             ).first()
             assert user is not None, "the user was not committed"
             assert entry is not None, "the audit entry was not committed"
+
+
+class TestSamlSettings:
+    def test_sha1_from_the_idp_is_refused_and_sha256_is_used(self, app):
+        from onelogin.saml2.constants import OneLogin_Saml2_Constants as C
+
+        from app.auth.saml import build_settings
+        from app.config import SamlConfig
+
+        config = SamlConfig(
+            enabled=True,
+            idp_entity_id="https://idp.example.com",
+            idp_sso_url="https://idp.example.com/sso",
+            idp_x509_cert="MIIB",
+        )
+        with app.test_request_context("/"):
+            security = build_settings(config)["security"]
+        assert security["rejectDeprecatedAlgorithm"] is True
+        assert security["signatureAlgorithm"] == C.RSA_SHA256
+        assert security["digestAlgorithm"] == C.SHA256
