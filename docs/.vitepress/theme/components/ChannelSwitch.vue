@@ -2,6 +2,8 @@
 // Production / Development buttons, shown on both builds of the site.
 // Production lives at the site root, Development under /dev/. The links are
 // plain root-relative hrefs (not withBase) so each build points at the other.
+// The vp-raw class keeps VitePress's client router from intercepting the
+// click: the other build is a separate site, so it needs a real page load.
 import { computed } from 'vue'
 import { useData } from 'vitepress'
 
@@ -10,7 +12,7 @@ const isDev = computed(() => site.value.base.startsWith('/dev'))
 </script>
 
 <template>
-  <nav class="channel-switch" aria-label="Documentation version">
+  <nav class="channel-switch vp-raw" aria-label="Documentation version">
     <a href="/" :class="{ active: !isDev }" :aria-current="!isDev ? 'true' : undefined">Production</a>
     <a href="/dev/" :class="{ active: isDev }" :aria-current="isDev ? 'true' : undefined">Development</a>
   </nav>
