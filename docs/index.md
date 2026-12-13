@@ -78,15 +78,20 @@ features:
     linkText: Architectures
 ---
 
+<script setup>
+// Raw HTML is not rewritten for the /dev/ build the way Markdown links are.
+import { withBase } from 'vitepress'
+</script>
+
 ## See it before you install it
 
 <div class="shots">
   <figure>
-    <img src="/screenshots/dashboard.png" alt="The dashboard: zone counts, DNSSEC status and the health of every service" />
+    <img :src="withBase('/screenshots/dashboard.png')" alt="The dashboard: zone counts, DNSSEC status and the health of every service" />
     <figcaption>The dashboard: zones, DNSSEC and the health of every part at a glance.</figcaption>
   </figure>
   <figure>
-    <img src="/screenshots/zone-detail.png" alt="A zone's records, with colour-coded record types" />
+    <img :src="withBase('/screenshots/zone-detail.png')" alt="A zone's records, with colour-coded record types" />
     <figcaption>A zone's records, colour-coded by type, with long values one click from the clipboard.</figcaption>
   </figure>
 </div>

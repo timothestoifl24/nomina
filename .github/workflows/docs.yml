@@ -36,7 +36,8 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: develop
+          # A pull request checks its own merge result; a push builds develop.
+          ref: ${{ github.event_name == 'pull_request' && github.ref || 'develop' }}
           path: dev-src
           # VitePress reads the git history for each page's "last updated".
           fetch-depth: 0
