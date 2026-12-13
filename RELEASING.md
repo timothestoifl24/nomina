@@ -64,7 +64,8 @@ tag: no `latest`, no `X.Y` or `X`, and no Docker Hub description change.
 1. Branch `hotfix/…` from `main`, fix, and open a pull request into `main`
    (the only other branch allowed to target it besides `develop`).
 2. Add a CHANGELOG section for the patch version in the same pull request.
-3. After merging, tag `main` as above (`vX.Y.Z+1`).
+3. After merging, tag `main` as above, incrementing the patch number (for
+   example, `v1.0.0` → `v1.0.1`).
 4. Merge `main` back into `develop` so the fix is not lost.
 
 ## Re-running or repairing a release
@@ -72,9 +73,9 @@ tag: no `latest`, no `X.Y` or `X`, and no Docker Hub description change.
 - **Workflow failed before publishing** (for example CI was still running):
   once the cause is fixed, run the Release workflow manually
   (Actions → Release → Run workflow) and enter the existing tag.
-- **Notes need editing:** fix the CHANGELOG section on `develop`, then re-run
-  the workflow for that tag. It updates the existing release's notes instead of
-  failing.
+- **Notes need editing:** edit the GitHub release directly, and separately fix
+  the `CHANGELOG.md` section on `develop`. Re-running the workflow reads the
+  tagged commit's changelog and overwrites any edits made to the release notes.
 - **Wrong tag pushed:** tags are treated as immutable and published images
   cannot be recalled. Don't move a tag. Fix forward with the next patch
   version, and delete the bad GitHub release if it is misleading.
