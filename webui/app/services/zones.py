@@ -264,10 +264,14 @@ def _rrset_differs(existing: dict | None, ttl: int, contents: list[str]) -> bool
     return current != sorted(content.strip().lower() for content in contents)
 
 
-def _kept(existing: dict | None) -> dict:
+def _kept(existing: dict | None, *, single: bool = False) -> dict:
     """What a replaced record set should keep of its predecessor: which of its
     records were disabled (record by record, so a retained nameserver that was
-    switched off stays off) and the first comment."""
+    switched off stays off) and the first comment.
+
+    ``single`` is for a set that is one record whatever its contents, the SOA:
+    editing any field changes the string a per-record match would rely on, so
+    the set keeps its disabled state as a whole."""
     if not existing:
         return {}
     kept: dict = {}
@@ -276,7 +280,9 @@ def _kept(existing: dict | None) -> dict:
         for record in existing.get("records") or []
         if record.get("disabled")
     )
-    if disabled:
+    if single and existing.get("records") and len(disabled) == 1:
+        kept["disabled"] = True
+    elif disabled:
         kept["disabled_contents"] = disabled
     comments = existing.get("comments") or []
     if comments and comments[0].get("content"):
@@ -666,7 +672,7 @@ def save_zone_settings(
                         ttl=valid_soa_ttl,
                         contents=[soa.to_content()],
                         account=user.username,
-                        **_kept(existing_soa),
+                        **_kept(existing_soa, single=True),
                     )
                     changes.append("soa")
     except PdnsError as exc:

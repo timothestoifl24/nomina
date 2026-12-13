@@ -486,3 +486,11 @@ class TestUntouchedRecordsStayUntouched:
             ("ns1.example.com.", False),
             ("ns2.example.com.", True),
         ]
+
+    def test_editing_a_disabled_soa_keeps_it_disabled(self, client, users, login, token, annotated):
+        annotated.rrset("example.com", "example.com", "SOA")["records"][0]["disabled"] = True
+        login("operator")
+        save(client, token, email="dns-team@example.net", minimum="1800")
+        soa = annotated.rrset("example.com", "example.com", "SOA")
+        assert parse_soa(soa["records"][0]["content"]).email == "dns-team@example.net"
+        assert soa["records"][0]["disabled"] is True
