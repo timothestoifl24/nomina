@@ -441,3 +441,56 @@ class TestTheRecordEditorFollowsTheLink:
         )
         with app.app_context():
             assert get_session().query(ZoneReverseLink).count() == 0
+
+
+class TestUntouchedRecordsStayUntouched:
+    """A save that changes neither the nameservers nor the SOA must not rewrite them."""
+
+    @pytest.fixture
+    def annotated(self, pdns, zone):
+        ns = pdns.rrset("example.com", "example.com", "NS")
+        ns["records"][1]["disabled"] = True
+        ns["comments"] = [{"content": "managed by hand", "account": "dns", "modified_at": 1}]
+        return pdns
+
+    def test_linking_a_reverse_zone_leaves_ns_and_soa_alone(
+        self, client, users, login, token, annotated, reverse_zone
+    ):
+        login("operator")
+        before = (
+            [dict(r) for r in annotated.rrset("example.com", "example.com", "NS")["records"]],
+            list(annotated.rrset("example.com", "example.com", "NS")["comments"]),
+        )
+        save(client, token, reverse_zones="2.0.192.in-addr.arpa.")
+        ns = annotated.rrset("example.com", "example.com", "NS")
+        assert (ns["records"], ns["comments"]) == before
+        assert ns["records"][1]["disabled"] is True
+        assert ns["comments"][0]["content"] == "managed by hand"
+
+    def test_a_changed_set_keeps_its_comment(self, client, users, login, token, annotated):
+        login("operator")
+        save(client, token, nameservers="ns1.example.com\nns3.example.com")
+        ns = annotated.rrset("example.com", "example.com", "NS")
+        assert [r["content"] for r in ns["records"]] == ["ns1.example.com.", "ns3.example.com."]
+        assert ns["comments"][0]["content"] == "managed by hand"
+
+    def test_a_ttl_change_keeps_each_disabled_nameserver_disabled(
+        self, client, users, login, token, annotated
+    ):
+        """One of two nameservers is switched off; only the TTL changes."""
+        login("operator")
+        save(client, token, ns_ttl="7200")
+        ns = annotated.rrset("example.com", "example.com", "NS")
+        assert ns["ttl"] == 7200
+        assert [(r["content"], r["disabled"]) for r in ns["records"]] == [
+            ("ns1.example.com.", False),
+            ("ns2.example.com.", True),
+        ]
+
+    def test_editing_a_disabled_soa_keeps_it_disabled(self, client, users, login, token, annotated):
+        annotated.rrset("example.com", "example.com", "SOA")["records"][0]["disabled"] = True
+        login("operator")
+        save(client, token, email="dns-team@example.net", minimum="1800")
+        soa = annotated.rrset("example.com", "example.com", "SOA")
+        assert parse_soa(soa["records"][0]["content"]).email == "dns-team@example.net"
+        assert soa["records"][0]["disabled"] is True

@@ -895,6 +895,41 @@ def _get_first_reachable(
 MAX_LIST_REDIRECTS = 5
 
 
+def download_blocklist(
+    url: str,
+    max_bytes: int = 64 * 1024 * 1024,
+    *,
+    allow_private: bool = False,
+) -> str:
+    """Download a URL list and return its text. Touches no database row."""
+    for _ in range(MAX_LIST_REDIRECTS + 1):
+        parts, addresses = _resolve_list_url(url, allow_private)
+        with requests.Session() as session:
+            response = _get_first_reachable(session, parts, addresses)
+            if response.is_redirect:
+                location = response.headers.get("Location", "")
+                response.close()
+                url = urljoin(url, location)
+                continue
+            response.raise_for_status()
+            chunks, size = [], 0
+            for chunk in response.iter_content(65536):
+                size += len(chunk)
+                if size > max_bytes:
+                    raise ValueError(f"the list is larger than {max_bytes // (1024 * 1024)} MB")
+                chunks.append(chunk)
+        break
+    else:
+        raise ValueError(f"more than {MAX_LIST_REDIRECTS} redirects")
+    return b"".join(chunks).decode("utf-8", errors="replace")
+
+
+def record_fetch(item: DnsdistBlocklist, count: int) -> None:
+    item.entry_count = count
+    item.last_error = ""
+    item.last_fetched_at = datetime.now(UTC)
+
+
 def fetch_blocklist(
     item: DnsdistBlocklist,
     directory: str,
@@ -904,35 +939,13 @@ def fetch_blocklist(
 ) -> int:
     """Download a URL list, compile it, and record the outcome on ``item``."""
     try:
-        url = item.url
-        for _ in range(MAX_LIST_REDIRECTS + 1):
-            parts, addresses = _resolve_list_url(url, allow_private)
-            with requests.Session() as session:
-                response = _get_first_reachable(session, parts, addresses)
-                if response.is_redirect:
-                    location = response.headers.get("Location", "")
-                    response.close()
-                    url = urljoin(url, location)
-                    continue
-                response.raise_for_status()
-                chunks, size = [], 0
-                for chunk in response.iter_content(65536):
-                    size += len(chunk)
-                    if size > max_bytes:
-                        raise ValueError(f"the list is larger than {max_bytes // (1024 * 1024)} MB")
-                    chunks.append(chunk)
-            break
-        else:
-            raise ValueError(f"more than {MAX_LIST_REDIRECTS} redirects")
-        text = b"".join(chunks).decode("utf-8", errors="replace")
+        text = download_blocklist(item.url, max_bytes, allow_private=allow_private)
         count = compile_blocklist(item, directory, text)
     except (requests.RequestException, ValueError, OSError) as exc:
         item.last_error = str(exc)[:1000]
         item.last_fetched_at = datetime.now(UTC)
         raise
-    item.entry_count = count
-    item.last_error = ""
-    item.last_fetched_at = datetime.now(UTC)
+    record_fetch(item, count)
     return count
 
 

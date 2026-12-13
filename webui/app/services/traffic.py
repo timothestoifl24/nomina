@@ -24,7 +24,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 
 from flask import current_app
-from sqlalchemy import func, select
+from sqlalchemy import func, select, text
 
 from .. import audit, dnsdist
 from .. import dnsdist_managed as dm
@@ -72,8 +72,28 @@ RULE_OPS = ("delete", "toggle", "up", "down")
 BLOCKLIST_OPS = ("delete", "toggle", "refresh")
 
 
+#: Arbitrary application-wide key of the advisory lock taken by ``_serialize``.
+_CONFIG_LOCK_KEY = 0x4E4F4D54
+
+
 def _config():
     return current_app.config
+
+
+def _serialize() -> None:
+    """Take the cross-worker lock for a change that rewrites ``managed.lua``.
+
+    Every change reads all of the configuration back, renders it and loads the
+    result, so two changes in flight at once can each render without the
+    other's pending rows and the later load silently drops one of them. A
+    transaction-scoped advisory lock makes the whole read, change, apply and
+    commit path one at a time across workers; it is released by the commit or
+    rollback that ends the change. Call it before reading or touching any
+    configuration row. SQLite (the tests) has one writer already.
+    """
+    db = get_session()
+    if db.get_bind().dialect.name == "postgresql":
+        db.execute(text("SELECT pg_advisory_xact_lock(:key)"), {"key": _CONFIG_LOCK_KEY})
 
 
 def _commit_and_apply(what: str, target: str = "", detail: str = "", via: str = audit.VIA_UI):
@@ -215,6 +235,51 @@ def pools(user: User) -> PoolsPage:
     )
 
 
+def _rename_pool(db, pool: DnsdistPool, name: str) -> DnsdistPool:
+    """Give ``pool`` a new name and repoint everything that named the old one.
+
+    The name is the primary key and what backends, failover chains and rules
+    refer to, so the row is replaced rather than edited, and the references
+    follow it. Nothing is written until the caller commits.
+    """
+    old = pool.name
+    if pool.builtin:
+        raise Conflict("The built-in pools cannot be renamed.")
+    if db.get(DnsdistPool, name) is not None:
+        raise Conflict(f"A pool called {name} already exists.")
+
+    renamed = DnsdistPool(
+        name=name,
+        description=pool.description,
+        policy=pool.policy,
+        cache_size=pool.cache_size,
+        cache_max_ttl=pool.cache_max_ttl,
+        cache_min_ttl=pool.cache_min_ttl,
+        failover_pool=pool.failover_pool,
+        builtin=False,
+    )
+    db.add(renamed)
+    db.flush()  # the new key has to exist before anything can point at it
+    for backend in db.scalars(select(DnsdistBackend).where(DnsdistBackend.pool == old)):
+        backend.pool = name
+    for other in db.scalars(select(DnsdistPool).where(DnsdistPool.failover_pool == old)):
+        other.failover_pool = name
+    for rule in db.scalars(select(DnsdistRule)):
+        if rule.action == "pool" and (rule.action_value or "").strip() == old:
+            rule.action_value = name
+        matches = rule.matches
+        touched = False
+        for match in matches:
+            if match.get("type") == "pool_down" and str(match.get("value", "")).strip() == old:
+                match["value"] = name
+                touched = True
+        if touched:
+            rule.matches_json = json.dumps(matches)
+    db.flush()
+    db.delete(pool)
+    return renamed
+
+
 def save_pool(
     user: User,
     *,
@@ -228,8 +293,13 @@ def save_pool(
     failover_pool: str = "",
     via: str = audit.VIA_UI,
 ) -> Outcome:
-    """Create a pool, or update the one called ``original``."""
+    """Create a pool, or update the one called ``original``.
+
+    A ``name`` different from ``original`` renames the pool, and the backends,
+    failover chains and rules that name it follow.
+    """
     require_admin(user, "traffic.pool_save")
+    _serialize()
     db = get_session()
     name = (name or "").strip()
     try:
@@ -242,6 +312,8 @@ def save_pool(
             raise Conflict(f"A pool called {name} already exists.")
         pool = DnsdistPool(name=name)
         db.add(pool)
+    elif name != pool.name:
+        pool = _rename_pool(db, pool, name)
     pool.description = (description or "")[:255]
     pool.policy = policy if policy in dm.POLICIES else "leastOutstanding"
     pool.cache_size = max(0, cache_size)
@@ -255,6 +327,7 @@ def save_pool(
 def delete_pool(user: User, name: str, *, via: str = audit.VIA_UI) -> Outcome:
     """Delete a pool with its backends; pools failing over to it stop doing so."""
     require_admin(user, "traffic.pool_delete")
+    _serialize()
     db = get_session()
     pool = db.get(DnsdistPool, name)
     if pool is None:
@@ -292,6 +365,7 @@ def save_backend(
 ) -> Outcome:
     """Create a backend (``backend_id`` 0) or update one. New ones start enabled."""
     require_admin(user, "traffic.backend_save")
+    _serialize()
     db = get_session()
     backend = db.get(DnsdistBackend, backend_id) if backend_id else DnsdistBackend()
     if backend is None:
@@ -325,6 +399,7 @@ def save_backend(
 def backend_op(user: User, backend_id: int, op: str, *, via: str = audit.VIA_UI) -> Outcome:
     """``op`` is ``delete`` or ``toggle`` (enabled on/off)."""
     require_admin(user, "traffic.backend_op")
+    _serialize()
     db = get_session()
     backend = db.get(DnsdistBackend, backend_id)
     if backend is None:
@@ -388,6 +463,7 @@ def save_rule(
     match; ``direction`` is ``query`` or ``response``.
     """
     require_admin(user, "traffic.rule_save")
+    _serialize()
     db = get_session()
     rule = db.get(DnsdistRule, rule_id) if rule_id else DnsdistRule()
     if rule is None:
@@ -416,6 +492,7 @@ def save_rule(
 def rule_op(user: User, rule_id: int, op: str, *, via: str = audit.VIA_UI) -> Outcome:
     """``op`` is ``delete``, ``toggle``, ``up`` or ``down`` (one place in its list)."""
     require_admin(user, "traffic.rule_op")
+    _serialize()
     db = get_session()
     rule = db.get(DnsdistRule, rule_id)
     if rule is None:
@@ -469,6 +546,12 @@ def _fetch_blocklist(item: DnsdistBlocklist) -> int:
     )
 
 
+def _download_blocklist(url: str) -> str:
+    return dm.download_blocklist(
+        url, allow_private=bool(_config().get("BLOCKLIST_ALLOW_PRIVATE_URLS"))
+    )
+
+
 @dataclass
 class BlocklistsPage:
     items: list[DnsdistBlocklist]
@@ -511,18 +594,32 @@ def save_blocklist(
     """
     require_admin(user, "traffic.blocklist_save")
     db = get_session()
-    item = db.get(DnsdistBlocklist, item_id) if item_id else DnsdistBlocklist()
-    if item is None:
-        raise NotFound("There is no such list.")
     name = (name or "").strip()
     if not name or len(name) > 64:
         raise ValidationError("Give the list a name.")
+    source = "url" if source == "url" else "inline"
+    url = (url or "").strip()
+    if source == "url" and not url.startswith(("https://", "http://")):
+        raise ValidationError("The list URL must start with https:// or http://.")
+
+    # Download before anything is locked or written. A remote server that
+    # stalls must neither hold the lock every other configuration change waits
+    # on nor sit on a row lock another change then waits for.
+    downloaded = ""
+    if source == "url":
+        try:
+            downloaded = _download_blocklist(url)
+        except Exception as exc:  # noqa: BLE001
+            raise UpstreamError(f"The list could not be loaded: {exc}", cause=exc) from exc
+
+    _serialize()
+    item = db.get(DnsdistBlocklist, item_id) if item_id else DnsdistBlocklist()
+    if item is None:
+        raise NotFound("There is no such list.")
     item.name = name
     item.kind = "allow" if kind == "allow" else "block"
-    item.source = "url" if source == "url" else "inline"
-    item.url = (url or "").strip()
-    if item.source == "url" and not item.url.startswith(("https://", "http://")):
-        raise ValidationError("The list URL must start with https:// or http://.")
+    item.source = source
+    item.url = url
     item.entries = entries or ""
     item.list_format = list_format if list_format in LIST_FORMATS else "domains"
     item.action = action if action in dm.BLOCK_ACTIONS else "nxdomain"
@@ -533,10 +630,10 @@ def save_blocklist(
         db.add(item)
     db.flush()
     try:
-        if item.source == "inline":
+        if source == "inline":
             item.entry_count = dm.compile_blocklist(item, _blocklist_dir())
         else:
-            _fetch_blocklist(item)
+            dm.record_fetch(item, dm.compile_blocklist(item, _blocklist_dir(), downloaded))
     except Exception as exc:  # noqa: BLE001
         db.rollback()
         raise UpstreamError(f"The list could not be loaded: {exc}", cause=exc) from exc
@@ -548,6 +645,11 @@ def save_blocklist(
 def blocklist_op(user: User, item_id: int, op: str, *, via: str = audit.VIA_UI) -> Outcome:
     """``op`` is ``delete``, ``toggle`` or ``refresh`` (reload the names now)."""
     require_admin(user, "traffic.blocklist_op")
+    if op in ("delete", "toggle"):
+        # A refresh downloads and then records the outcome without rendering
+        # anything, so it neither needs the lock nor may hold it while it waits
+        # on a remote server.
+        _serialize()
     db = get_session()
     item = db.get(DnsdistBlocklist, item_id)
     if item is None:
@@ -632,6 +734,7 @@ def save_protection(
     missing or ``None`` value keeps the current one.
     """
     require_admin(user, "traffic.protection_save")
+    _serialize()
     current = dm.load_settings()
     dyn = current["dynblocks"]
     dyn["enabled"] = dyn_enabled
@@ -660,6 +763,7 @@ def save_logging(
 ) -> Outcome:
     """Where dnstap/protobuf logs go, how much is sampled (1-100 %), and as whom."""
     require_admin(user, "traffic.logging_save")
+    _serialize()
     current = dm.load_settings()
     cfg = current["logging"]
     cfg["dnstap"] = (dnstap or "").strip()
@@ -840,6 +944,7 @@ def advanced(user: User) -> AdvancedPage:
 def save_lua(user: User, content: str, note: str = "", *, via: str = audit.VIA_UI) -> Outcome:
     """Store a new revision of the custom Lua and apply it."""
     require_admin(user, "traffic.lua_save")
+    _serialize()
     content = content or ""
     get_session().add(
         DnsdistLuaRevision(content=content, author=user.username, note=(note or "")[:255])
@@ -850,6 +955,7 @@ def save_lua(user: User, content: str, note: str = "", *, via: str = audit.VIA_U
 def restore_lua(user: User, revision_id: int, *, via: str = audit.VIA_UI) -> Outcome:
     """Make an old revision current again, as a new revision."""
     require_admin(user, "traffic.lua_restore")
+    _serialize()
     db = get_session()
     old = db.get(DnsdistLuaRevision, revision_id)
     if old is None:

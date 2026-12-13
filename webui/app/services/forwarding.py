@@ -177,11 +177,13 @@ def save_forward_zone(
 
     canonical_name = canonical(name)
     try:
+        # Save the new rule before anything is removed: if the new name or the
+        # servers are rejected, the working rule must still be in place.
+        recursor.save_forward_zone(canonical_name, parsed, recursion_desired=recursion_desired)
         # A rename is a different zone, so the old one has to go or both stay
         # in effect and the more specific one silently wins.
         if original_name and canonical(original_name) != canonical_name:
             recursor.delete_forward_zone(original_name)
-        recursor.save_forward_zone(canonical_name, parsed, recursion_desired=recursion_desired)
     except PdnsError as exc:
         raise UpstreamError.from_pdns(exc) from exc
 

@@ -6,6 +6,7 @@ import pytest
 
 from app.database import get_session
 from app.models import AuditLog, User
+from app.pdns import PdnsError
 from app.services import forwarding as service
 from app.services import zones as zone_service
 from app.services.errors import NotFound, PermissionDenied, UpstreamError, ValidationError
@@ -58,6 +59,28 @@ def test_save_and_rename(ctx, recursor):
     assert result.notices == [("lan.example. saved.", "success")]
     entry = get_session().query(AuditLog).filter_by(action="forwarding.save").all()[-1]
     assert entry.detail.endswith("[via api]")
+
+
+def test_a_failed_rename_keeps_the_working_rule(ctx, recursor, monkeypatch):
+    people, recursor_client, _ = ctx
+    service.save_forward_zone(
+        people["operator"], recursor_client, name="corp.example", servers="10.0.0.1"
+    )
+
+    def refuse(*args, **kwargs):
+        raise PdnsError("Unprocessable Entity: name rejected", 422)
+
+    monkeypatch.setattr(recursor_client, "save_forward_zone", refuse)
+    with pytest.raises(UpstreamError):
+        service.save_forward_zone(
+            people["operator"],
+            recursor_client,
+            name="lan.example",
+            servers="10.0.0.2",
+            original_name="corp.example.",
+        )
+    # The rule that was working before is still working.
+    assert recursor.forwarded == {"corp.example.": ["10.0.0.1:53"]}
 
 
 def test_viewers_cannot_forward(ctx):

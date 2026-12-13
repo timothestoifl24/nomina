@@ -247,6 +247,49 @@ def _apex(zone: dict, zone_name: str, rtype: str) -> dict | None:
     return None
 
 
+def _rrset_differs(existing: dict | None, ttl: int, contents: list[str]) -> bool:
+    """Whether writing ``contents`` at ``ttl`` would change the record set.
+
+    A settings save that touches neither the nameservers nor the SOA must not
+    rewrite them: a write replaces the whole set, comments and disabled flags
+    included.
+    """
+    if not existing:
+        return True
+    if int(existing.get("ttl") or 0) != int(ttl):
+        return True
+    current = sorted(
+        (record.get("content") or "").strip().lower() for record in existing.get("records") or []
+    )
+    return current != sorted(content.strip().lower() for content in contents)
+
+
+def _kept(existing: dict | None, *, single: bool = False) -> dict:
+    """What a replaced record set should keep of its predecessor: which of its
+    records were disabled (record by record, so a retained nameserver that was
+    switched off stays off) and the first comment.
+
+    ``single`` is for a set that is one record whatever its contents, the SOA:
+    editing any field changes the string a per-record match would rely on, so
+    the set keeps its disabled state as a whole."""
+    if not existing:
+        return {}
+    kept: dict = {}
+    disabled = frozenset(
+        (record.get("content") or "").strip().lower()
+        for record in existing.get("records") or []
+        if record.get("disabled")
+    )
+    if single and existing.get("records") and len(disabled) == 1:
+        kept["disabled"] = True
+    elif disabled:
+        kept["disabled_contents"] = disabled
+    comments = existing.get("comments") or []
+    if comments and comments[0].get("content"):
+        kept["comment"] = comments[0]["content"]
+    return kept
+
+
 def settings_form(zone: dict, zone_name: str) -> dict:
     """The zone's current settings, flattened to the fields the form edits."""
     soa_rrset = _apex(zone, zone_name, "SOA")
@@ -606,25 +649,32 @@ def save_zone_settings(
             changes.append(f"kind={kind}")
 
         if editing_content:
-            client.replace_rrset(
-                zone_id,
-                name=zone_name,
-                rtype="NS",
-                ttl=valid_ns_ttl,
-                contents=[canonical(nameserver) for nameserver in nameservers],
-                account=user.username,
-            )
-            changes.append(f"nameservers={len(nameservers)}")
-            if soa is not None:
+            existing_ns = _apex(zone, zone_name, "NS")
+            new_ns = [canonical(nameserver) for nameserver in nameservers]
+            if _rrset_differs(existing_ns, valid_ns_ttl, new_ns):
                 client.replace_rrset(
                     zone_id,
                     name=zone_name,
-                    rtype="SOA",
-                    ttl=valid_soa_ttl,
-                    contents=[soa.to_content()],
+                    rtype="NS",
+                    ttl=valid_ns_ttl,
+                    contents=new_ns,
                     account=user.username,
+                    **_kept(existing_ns),
                 )
-                changes.append("soa")
+                changes.append(f"nameservers={len(nameservers)}")
+            if soa is not None:
+                existing_soa = _apex(zone, zone_name, "SOA")
+                if _rrset_differs(existing_soa, valid_soa_ttl, [soa.to_content()]):
+                    client.replace_rrset(
+                        zone_id,
+                        name=zone_name,
+                        rtype="SOA",
+                        ttl=valid_soa_ttl,
+                        contents=[soa.to_content()],
+                        account=user.username,
+                        **_kept(existing_soa, single=True),
+                    )
+                    changes.append("soa")
     except PdnsError as exc:
         log.error("could not save settings for %s: %s", zone_id, exc)
         audit.record(
