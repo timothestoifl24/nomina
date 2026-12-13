@@ -4,12 +4,25 @@
 # reload its certificates without a restart.
 set -euo pipefail
 TLS=/var/lib/powerdns/tls
+die() { echo "acme-deploy: $*" >&2; exit 1; }
+
 cert="${LEGO_CERT_PATH:-}"
 key="${LEGO_CERT_KEY_PATH:-}"
 if [ -z "$cert" ] || [ -z "$key" ]; then
-  cert="$(find "$TLS/acme" -name '*.crt' ! -name '*.issuer.crt' -printf '%T@ %p\n' | sort -n | tail -1 | cut -d' ' -f2-)"
+  # Without lego's variables, take the newest certificate lego stored. Only
+  # under certificates/: the live.* copies this script makes sit one level
+  # up, and picking those would copy a file onto itself and fail every
+  # renewal after the first.
+  cert="$(find "$TLS/acme/certificates" -maxdepth 1 -name '*.crt' ! -name '*.issuer.crt' \
+            -printf '%T@ %p\n' 2>/dev/null | sort -n | tail -1 | cut -d' ' -f2-)"
+  [ -n "$cert" ] || die "no certificate found under $TLS/acme/certificates"
   key="${cert%.crt}.key"
 fi
+[ -s "$cert" ] || die "certificate $cert is missing or empty"
+[ -s "$key" ] || die "key $key is missing or empty"
+case "$cert $key" in
+  *"$TLS/acme/live."*) die "refusing to deploy the live copy onto itself ($cert)" ;;
+esac
 install -m 0644 -o root -g webui "$cert" "$TLS/acme/live.crt"
 install -m 0640 -o root -g webui "$key" "$TLS/acme/live.key"
 /usr/local/bin/tls-select

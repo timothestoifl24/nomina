@@ -28,6 +28,14 @@ from their labels. Upgrade instructions live in
   so the limits are exact across gunicorn workers (they were per worker), and
   a new per-address budget, `LOGIN_MAX_ATTEMPTS_PER_IP` (default 50), stops
   password spraying across many usernames.
+- **The panel now listens on `127.0.0.1` by default** (`WEBUI_BIND_ADDRESS`):
+  it speaks plain HTTP, so the old `0.0.0.0` default sent passwords and
+  session cookies across the network in clear text. Use a TLS reverse proxy
+  or an SSH tunnel, or set `WEBUI_BIND_ADDRESS` deliberately. See Upgrading.
+- ACME renewals no longer fail after the first deploy: the fallback no longer
+  picks up its own `live.crt` and copies it onto itself.
+- Racing session invalidations (a password change against an admin reset)
+  can no longer reuse a version and leave a session alive.
 - The panel can no longer read the PowerDNS database password, and no longer
   receives the database superuser credentials (`DB_ADMIN_PASSWORD`,
   `POSTGRES_PASSWORD`) or, after start-up, `BOOTSTRAP_ADMIN_PASSWORD`.

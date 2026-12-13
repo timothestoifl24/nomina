@@ -111,8 +111,29 @@ def login_user(user: User) -> None:
 
 
 def invalidate_sessions(user: User) -> None:
-    """Make every session ``user`` has open stop working. The caller commits."""
-    user.session_version = (user.session_version or 0) + 1
+    """Make every session ``user`` has open stop working. The caller commits.
+
+    The increment happens in the database, not on the loaded object: two
+    requests that both read version N (a password change racing an admin
+    reset) would otherwise both write N+1, and a cookie kept at N+1 by the
+    first would survive the second. The UPDATE locks the row until commit, so
+    the later one waits and writes N+2.
+    """
+    from sqlalchemy import update
+    from sqlalchemy.orm.attributes import set_committed_value
+
+    new_version = (
+        get_session()
+        .execute(
+            update(User)
+            .where(User.id == user.id)
+            .values(session_version=User.session_version + 1)
+            .returning(User.session_version)
+        )
+        .scalar_one()
+    )
+    # Record it as already written, so the flush does not write it again.
+    set_committed_value(user, "session_version", new_version)
 
 
 def keep_this_session(user: User) -> None:

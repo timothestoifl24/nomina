@@ -42,7 +42,21 @@ write unless you want to change a setting.
 ## The setup wizard
 
 Open <http://localhost:9191>. A fresh install has no users yet, so every page
-leads to the **setup wizard**:
+leads to the **setup wizard**.
+
+The panel only listens on the host's loopback address: it speaks plain HTTP,
+and a password typed into it should not cross the network in clear text. On a
+remote server, tunnel to it:
+
+```bash
+ssh -L 9191:127.0.0.1:9191 you@your-server   # then open http://localhost:9191
+```
+
+For everyday remote use, put it [behind a reverse proxy](#behind-a-reverse-proxy)
+with TLS. On a private network you trust, `WEBUI_BIND_ADDRESS` in `.env` can
+name the host's LAN address instead.
+
+The wizard:
 
 1. **Create your administrator.** The wizard asks for a *setup token* first.
    It is printed in the container log when the container starts:
@@ -269,12 +283,9 @@ server {
 }
 ```
 
-Then bind the panel to the loopback interface so it is only reachable through
-the proxy — in `.env`:
-
-```bash
-WEBUI_BIND_ADDRESS=127.0.0.1
-```
+The panel already listens on the loopback interface only
+(`WEBUI_BIND_ADDRESS=127.0.0.1`, the default), so it is reachable through the
+proxy and nowhere else. Leave it that way.
 
 ## Exposing it to the internet
 

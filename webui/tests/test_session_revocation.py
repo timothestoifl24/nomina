@@ -128,3 +128,37 @@ def test_unrelated_edit_keeps_sessions(app, users, sign_in):
     )
 
     assert signed_in(victim)
+
+
+def test_racing_invalidations_never_reuse_a_version(app, users, monkeypatch):
+    """A password change and an admin reset that both loaded version N.
+
+    The first keeps its browser at N+1; the second must move past that, or the
+    first one's cookie survives the reset.
+    """
+    from app.database import new_session
+    from app.models import User
+    from app.security import invalidate_sessions
+
+    with app.app_context():
+        # Two requests, each with its own session, both reading the user now.
+        change = new_session()
+        reset = new_session()
+        stale_a = change.get(User, users["viewer"])
+        stale_b = reset.get(User, users["viewer"])
+        start = stale_a.session_version
+        assert stale_b.session_version == start
+
+        import app.security as security
+
+        for db, user in ((change, stale_a), (reset, stale_b)):
+            monkeypatch.setattr(security, "get_session", lambda db=db: db)
+            invalidate_sessions(user)
+            db.commit()
+
+        assert stale_a.session_version == start + 1
+        assert stale_b.session_version == start + 2
+        check = new_session()
+        assert check.get(User, users["viewer"]).session_version == start + 2
+        for db in (change, reset, check):
+            db.close()

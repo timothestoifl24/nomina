@@ -78,8 +78,11 @@ services:
       # DNS_BIND_ADDRESS to a real address -- see docs, "Podman".
       - "${DNS_BIND_ADDRESS:-0.0.0.0}:${DNS_PORT:-53}:53/tcp"
       - "${DNS_BIND_ADDRESS:-0.0.0.0}:${DNS_PORT:-53}:53/udp"
-      # The admin panel.
-      - "${WEBUI_BIND_ADDRESS:-0.0.0.0}:${WEBUI_PORT:-9191}:8080"
+      # The admin panel. Loopback only by default: it is plain HTTP, so
+      # passwords and session cookies would cross the network in clear text.
+      # Put a TLS reverse proxy in front (docs, "Behind a reverse proxy"), or
+      # set WEBUI_BIND_ADDRESS to a private address you trust.
+      - "${WEBUI_BIND_ADDRESS:-127.0.0.1}:${WEBUI_PORT:-9191}:8080"
       # The authoritative server directly, without the recursor in between.
       # Loopback only by default; useful for debugging a zone.
       - "${AUTH_DNS_BIND_ADDRESS:-127.0.0.1}:${AUTH_DNS_PORT:-5300}:5300/tcp"
