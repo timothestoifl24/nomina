@@ -51,6 +51,10 @@ on:
         required: false
         default: false
         type: boolean
+    outputs:
+      digest:
+        description: 'Digest of the published manifest list (of the last image in the matrix).'
+        value: ${{ jobs.merge.outputs.digest }}
 
 permissions:
   contents: read
@@ -147,6 +151,8 @@ jobs:
     name: Publish ${{ matrix.image }}
     needs: build
     runs-on: ubuntu-latest
+    outputs:
+      digest: ${{ steps.digest.outputs.digest }}
     permissions:
       contents: read
     strategy:
@@ -225,3 +231,14 @@ jobs:
             }
           done
           echo "${IMAGE}:${VERSION} covers amd64 and arm64"
+
+      - id: digest
+        name: Report the digest of the manifest list
+        env:
+          IMAGE: ${{ env.REGISTRY }}/${{ env.NAMESPACE }}/${{ matrix.image }}
+          VERSION: ${{ steps.meta.outputs.version }}
+        run: |
+          set -euo pipefail
+          digest=$(docker buildx imagetools inspect "${IMAGE}:${VERSION}" --format '{{json .Manifest}}' | jq -r .digest)
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+          echo "$digest"
