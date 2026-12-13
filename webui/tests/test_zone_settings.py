@@ -473,3 +473,16 @@ class TestUntouchedRecordsStayUntouched:
         ns = annotated.rrset("example.com", "example.com", "NS")
         assert [r["content"] for r in ns["records"]] == ["ns1.example.com.", "ns3.example.com."]
         assert ns["comments"][0]["content"] == "managed by hand"
+
+    def test_a_ttl_change_keeps_each_disabled_nameserver_disabled(
+        self, client, users, login, token, annotated
+    ):
+        """One of two nameservers is switched off; only the TTL changes."""
+        login("operator")
+        save(client, token, ns_ttl="7200")
+        ns = annotated.rrset("example.com", "example.com", "NS")
+        assert ns["ttl"] == 7200
+        assert [(r["content"], r["disabled"]) for r in ns["records"]] == [
+            ("ns1.example.com.", False),
+            ("ns2.example.com.", True),
+        ]

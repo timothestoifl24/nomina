@@ -265,14 +265,19 @@ def _rrset_differs(existing: dict | None, ttl: int, contents: list[str]) -> bool
 
 
 def _kept(existing: dict | None) -> dict:
-    """What a replaced record set should keep of its predecessor: the disabled
-    state (when every record had it) and the first comment."""
+    """What a replaced record set should keep of its predecessor: which of its
+    records were disabled (record by record, so a retained nameserver that was
+    switched off stays off) and the first comment."""
     if not existing:
         return {}
-    records = existing.get("records") or []
     kept: dict = {}
-    if records and all(record.get("disabled") for record in records):
-        kept["disabled"] = True
+    disabled = frozenset(
+        (record.get("content") or "").strip().lower()
+        for record in existing.get("records") or []
+        if record.get("disabled")
+    )
+    if disabled:
+        kept["disabled_contents"] = disabled
     comments = existing.get("comments") or []
     if comments and comments[0].get("content"):
         kept["comment"] = comments[0]["content"]

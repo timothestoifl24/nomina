@@ -335,11 +335,15 @@ class PdnsClient(ApiClient):
         comment: str = "",
         account: str = "",
         replaces: tuple[str, str] | None = None,
+        disabled_contents: frozenset[str] = frozenset(),
     ) -> None:
         """Create or overwrite one record set.
 
         PowerDNS PATCH semantics are per-rrset replace: whatever is sent becomes
         the complete set for that (name, type) pair.
+
+        ``disabled_contents`` (lower case) names records that stay disabled
+        while the rest of the set is written enabled.
 
         ``replaces`` is the (name, type) of a set this one renames. Its delete
         goes in the same PATCH, which PowerDNS applies all-or-nothing, so a
@@ -351,7 +355,10 @@ class PdnsClient(ApiClient):
             "ttl": int(ttl),
             "changetype": "REPLACE",
             "records": [
-                {"content": content, "disabled": disabled}
+                {
+                    "content": content,
+                    "disabled": disabled or content.strip().lower() in disabled_contents,
+                }
                 for content in contents
                 if content.strip()
             ],

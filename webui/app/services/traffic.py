@@ -265,12 +265,12 @@ def _rename_pool(db, pool: DnsdistPool, name: str) -> DnsdistPool:
     for other in db.scalars(select(DnsdistPool).where(DnsdistPool.failover_pool == old)):
         other.failover_pool = name
     for rule in db.scalars(select(DnsdistRule)):
-        if rule.action == "pool" and rule.action_value == old:
+        if rule.action == "pool" and (rule.action_value or "").strip() == old:
             rule.action_value = name
         matches = rule.matches
         touched = False
         for match in matches:
-            if match.get("type") == "pool_down" and match.get("value") == old:
+            if match.get("type") == "pool_down" and str(match.get("value", "")).strip() == old:
                 match["value"] = name
                 touched = True
         if touched:
@@ -546,6 +546,12 @@ def _fetch_blocklist(item: DnsdistBlocklist) -> int:
     )
 
 
+def _download_blocklist(url: str) -> str:
+    return dm.download_blocklist(
+        url, allow_private=bool(_config().get("BLOCKLIST_ALLOW_PRIVATE_URLS"))
+    )
+
+
 @dataclass
 class BlocklistsPage:
     items: list[DnsdistBlocklist]
@@ -588,18 +594,32 @@ def save_blocklist(
     """
     require_admin(user, "traffic.blocklist_save")
     db = get_session()
-    item = db.get(DnsdistBlocklist, item_id) if item_id else DnsdistBlocklist()
-    if item is None:
-        raise NotFound("There is no such list.")
     name = (name or "").strip()
     if not name or len(name) > 64:
         raise ValidationError("Give the list a name.")
+    source = "url" if source == "url" else "inline"
+    url = (url or "").strip()
+    if source == "url" and not url.startswith(("https://", "http://")):
+        raise ValidationError("The list URL must start with https:// or http://.")
+
+    # Download before anything is locked or written. A remote server that
+    # stalls must neither hold the lock every other configuration change waits
+    # on nor sit on a row lock another change then waits for.
+    downloaded = ""
+    if source == "url":
+        try:
+            downloaded = _download_blocklist(url)
+        except Exception as exc:  # noqa: BLE001
+            raise UpstreamError(f"The list could not be loaded: {exc}", cause=exc) from exc
+
+    _serialize()
+    item = db.get(DnsdistBlocklist, item_id) if item_id else DnsdistBlocklist()
+    if item is None:
+        raise NotFound("There is no such list.")
     item.name = name
     item.kind = "allow" if kind == "allow" else "block"
-    item.source = "url" if source == "url" else "inline"
-    item.url = (url or "").strip()
-    if item.source == "url" and not item.url.startswith(("https://", "http://")):
-        raise ValidationError("The list URL must start with https:// or http://.")
+    item.source = source
+    item.url = url
     item.entries = entries or ""
     item.list_format = list_format if list_format in LIST_FORMATS else "domains"
     item.action = action if action in dm.BLOCK_ACTIONS else "nxdomain"
@@ -610,18 +630,13 @@ def save_blocklist(
         db.add(item)
     db.flush()
     try:
-        if item.source == "inline":
+        if source == "inline":
             item.entry_count = dm.compile_blocklist(item, _blocklist_dir())
         else:
-            _fetch_blocklist(item)
+            dm.record_fetch(item, dm.compile_blocklist(item, _blocklist_dir(), downloaded))
     except Exception as exc:  # noqa: BLE001
         db.rollback()
         raise UpstreamError(f"The list could not be loaded: {exc}", cause=exc) from exc
-    # Only now, with the download done: a remote list server that stalls must
-    # not hold the lock every other configuration change waits on. Nothing the
-    # render reads was loaded before this point except the list itself, so
-    # taking the lock late still renders on top of every other change.
-    _serialize()
     return _commit_and_apply(
         "blocklist_save", target=item.name, detail=f"{item.entry_count} names", via=via
     )

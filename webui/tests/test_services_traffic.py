@@ -239,17 +239,46 @@ def test_changes_are_serialized_across_workers(ctx, monkeypatch):
     assert statements == [("SELECT pg_advisory_xact_lock(:key)", {"key": service._CONFIG_LOCK_KEY})]
 
 
-def test_a_list_is_downloaded_before_the_lock_is_taken(ctx, monkeypatch):
-    """A stalled remote list server must not hold up every other change."""
+def test_a_list_is_downloaded_before_the_lock_and_before_any_row_is_written(ctx, monkeypatch):
+    """A stalled remote list server must not hold up every other change, nor
+    sit on a row lock that another change then waits for."""
     order = []
+    db = get_session()
+
+    def download(url):
+        order.append(("download", db.query(DnsdistBlocklist).count(), bool(db.new)))
+        return "ads.example\n"
+
+    monkeypatch.setattr(service, "_download_blocklist", download)
     monkeypatch.setattr(service, "_serialize", lambda: order.append("lock"))
-    monkeypatch.setattr(service, "_fetch_blocklist", lambda item: order.append("fetch") or 3)
     service.save_blocklist(
         ctx["admin"], name="remote", source="url", url="https://lists.example/names.txt"
     )
-    assert order == ["fetch", "lock"]
+    assert order == [("download", 0, False), "lock"]
+    item = db.query(DnsdistBlocklist).filter_by(name="remote").one()
+    assert item.entry_count == 1 and item.last_error == "" and item.last_fetched_at
 
     order.clear()
-    item = get_session().query(DnsdistBlocklist).filter_by(name="remote").one()
+    monkeypatch.setattr(service, "_fetch_blocklist", lambda item: order.append("fetch") or 3)
     service.blocklist_op(ctx["admin"], item.id, "refresh")
     assert order == ["fetch"]  # a refresh renders nothing, so it takes no lock
+
+
+def test_a_failed_download_saves_nothing(ctx, monkeypatch):
+    def download(url):
+        raise ValueError("no route")
+
+    monkeypatch.setattr(service, "_download_blocklist", download)
+    with pytest.raises(UpstreamError, match="no route"):
+        service.save_blocklist(
+            ctx["admin"], name="remote", source="url", url="https://lists.example/x"
+        )
+    assert get_session().query(DnsdistBlocklist).count() == 0
+
+
+def test_a_rename_follows_references_written_with_spaces(ctx):
+    admin = ctx["admin"]
+    service.save_pool(admin, name="upstream")
+    service.save_rule(admin, matches=[], action="pool", action_value=" upstream ", description="x")
+    service.save_pool(admin, name="primary", original="upstream")
+    assert get_session().query(DnsdistRule).one().action_value == "primary"
