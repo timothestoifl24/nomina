@@ -5,6 +5,10 @@ const repo = 'https://github.com/timothestoifl24/nomina'
 const dockerHub = 'https://hub.docker.com/r/timothestoifl24/nomina'
 const site = 'https://nomina.timothestoifl24.dev'
 
+// One Pages site, two builds: production (main) at the root, development
+// (develop) under /dev/. The docs workflow sets DOCS_CHANNEL=development.
+const dev = process.env.DOCS_CHANNEL === 'development'
+
 // withMermaid renders ```mermaid blocks as diagrams, following the site's
 // light/dark switch. Mermaid is bundled into the site: no CDN at runtime.
 export default withMermaid(defineConfig({
@@ -13,26 +17,41 @@ export default withMermaid(defineConfig({
   description:
     'Self-hosted authoritative DNS and forwarding with a friendly admin panel: PowerDNS, PostgreSQL and a setup wizard, started with one command.',
   lang: 'en-GB',
+  base: dev ? '/dev/' : '/',
   cleanUrls: true,
   lastUpdated: true,
   // Dark by default, like the other timothestoifl24.dev sites; the switch
   // in the nav still offers light.
   appearance: 'dark',
-  sitemap: { hostname: site },
+  // The development build is not meant to be indexed.
+  sitemap: dev ? undefined : { hostname: site },
 
   // The panel's own URLs are meant to be unreachable from a build machine.
   ignoreDeadLinks: [/^https?:\/\/(localhost|127\.0\.0\.1)/],
 
   head: [
-    ['link', { rel: 'icon', type: 'image/svg+xml', href: '/brand/favicon.svg' }],
-    ['link', { rel: 'icon', href: '/brand/favicon.ico', sizes: '48x48' }],
-    ['link', { rel: 'apple-touch-icon', href: '/brand/apple-touch-icon.png' }],
+    ...(dev ? [['meta', { name: 'robots', content: 'noindex' }] as [string, Record<string, string>]] : []),
+    ['link', { rel: 'icon', type: 'image/svg+xml', href: `${dev ? '/dev' : ''}/brand/favicon.svg` }],
+    ['link', { rel: 'icon', href: `${dev ? '/dev' : ''}/brand/favicon.ico`, sizes: '48x48' }],
+    ['link', { rel: 'apple-touch-icon', href: `${dev ? '/dev' : ''}/brand/apple-touch-icon.png` }],
     ['meta', { name: 'theme-color', content: '#15152E' }],
     ['meta', { property: 'og:type', content: 'website' }],
     ['meta', { property: 'og:site_name', content: 'Nomina' }],
-    ['meta', { property: 'og:url', content: `${site}/` }],
-    ['meta', { property: 'og:image', content: `${site}/brand/og-image.png` }],
+    ['meta', { property: 'og:url', content: `${site}${dev ? '/dev' : ''}/` }],
+    ['meta', { property: 'og:image', content: `${site}${dev ? '/dev' : ''}/brand/og-image.png` }],
     ['meta', { name: 'twitter:card', content: 'summary_large_image' }],
+    // Ko-fi "Support me" button, in the brand indigo. It draws into <body>, so wait for the page to load.
+    ['script', { src: 'https://storage.ko-fi.com/cdn/scripts/overlay-widget.js', defer: '' }],
+    [
+      'script',
+      {},
+      `window.addEventListener('load', () => kofiWidgetOverlay.draw('timothestoifl24', {
+        'type': 'floating-chat',
+        'floating-chat.donateButton.text': 'Support me',
+        'floating-chat.donateButton.background-color': '#3D348B',
+        'floating-chat.donateButton.text-color': '#fff'
+      }))`,
+    ],
     [
       'meta',
       {
