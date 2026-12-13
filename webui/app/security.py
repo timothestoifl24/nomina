@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import hashlib
 import hmac
 import logging
 import secrets
+import threading
 import time
 from collections.abc import Callable
 from functools import wraps
@@ -327,63 +329,146 @@ def require_zone_access(zone_name: str) -> User:
 # ---------------------------------------------------------------------------
 
 
-class LoginThrottle:
-    """In-memory failed-login counter.
+class MemoryThrottleStore:
+    """Failure counts in this process only. Used by tests and as a fallback."""
 
-    Deliberately simple: state is per-process, so with several gunicorn workers
-    the effective allowance is roughly ``max_attempts * workers``. That is fine
-    for slowing down password guessing, which is what this is for. A shared
-    store would be needed to make it an exact limit.
+    #: Hard cap on tracked keys; the oldest go first once it is reached.
+    MAX_ENTRIES = 10_000
+
+    def __init__(self) -> None:
+        self._failures: dict[str, tuple[int, float]] = {}
+        # gthread workers share one instance between threads.
+        self._lock = threading.Lock()
+
+    def get(self, key: str) -> tuple[int, float] | None:
+        with self._lock:
+            return self._failures.get(key)
+
+    def increment(self, key: str, now: float, window: int) -> None:
+        with self._lock:
+            if len(self._failures) >= self.MAX_ENTRIES:
+                self._prune(now, window)
+            count, last = self._failures.get(key, (0, now))
+            if now - last > window:
+                count = 0
+            self._failures[key] = (count + 1, now)
+
+    def delete(self, key: str) -> None:
+        with self._lock:
+            self._failures.pop(key, None)
+
+    def _prune(self, now: float, window: int) -> None:
+        for key in [k for k, (_, last) in self._failures.items() if now - last > window]:
+            del self._failures[key]
+        overflow = len(self._failures) - self.MAX_ENTRIES + 1
+        if overflow > 0:
+            for key in sorted(self._failures, key=lambda k: self._failures[k][1])[:overflow]:
+                del self._failures[key]
+
+
+class DatabaseThrottleStore:
+    """Failure counts in the database, so every gunicorn worker shares them.
+
+    Each operation uses a session of its own and commits at once: the count
+    must be recorded whatever the request goes on to do.
     """
 
-    def __init__(self, max_attempts: int = 10, lockout_seconds: int = 300):
+    def get(self, key: str) -> tuple[int, float] | None:
+        from .database import new_session
+        from .models import LoginFailure
+
+        with new_session() as db:
+            row = db.get(LoginFailure, key)
+            return (row.count, row.last_failure) if row else None
+
+    def increment(self, key: str, now: float, window: int) -> None:
+        from sqlalchemy import delete
+        from sqlalchemy.exc import IntegrityError
+
+        from .database import new_session
+        from .models import LoginFailure
+
+        # Two workers can both find no row and both insert; the loser retries
+        # and then finds the winner's row, locked.
+        for _ in range(3):
+            with new_session() as db:
+                try:
+                    db.execute(delete(LoginFailure).where(LoginFailure.last_failure < now - window))
+                    row = db.get(LoginFailure, key, with_for_update=True)
+                    if row is None:
+                        db.add(LoginFailure(key=key, count=1, last_failure=now))
+                    else:
+                        if now - row.last_failure > window:
+                            row.count = 0
+                        row.count += 1
+                        row.last_failure = now
+                    db.commit()
+                    return
+                except IntegrityError:
+                    db.rollback()
+        log.warning("could not record a failed sign-in after retries")
+
+    def delete(self, key: str) -> None:
+        from sqlalchemy import delete
+
+        from .database import new_session
+        from .models import LoginFailure
+
+        with new_session() as db:
+            db.execute(delete(LoginFailure).where(LoginFailure.key == key))
+            db.commit()
+
+
+class LoginThrottle:
+    """Failed-attempt counter with a lockout.
+
+    Counts live in ``store``: the database in the running app, so the limit is
+    exact across gunicorn workers; process memory in unit tests.
+    """
+
+    def __init__(self, max_attempts: int = 10, lockout_seconds: int = 300, store=None):
         self.max_attempts = max_attempts
         self.lockout_seconds = lockout_seconds
-        self._failures: dict[str, tuple[int, float]] = {}
+        self.store = store if store is not None else MemoryThrottleStore()
 
     @staticmethod
     def _key(username: str, remote_addr: str) -> str:
-        return f"{username.lower()}|{remote_addr}"
-
-    def _prune(self, now: float) -> None:
-        if len(self._failures) < 1024:
-            return
-        stale = [
-            key for key, (_, last) in self._failures.items() if now - last > self.lockout_seconds
-        ]
-        for key in stale:
-            self._failures.pop(key, None)
+        raw = f"{username.strip().lower()}|{remote_addr}"
+        return hashlib.sha256(raw.encode()).hexdigest()
 
     def is_locked(self, username: str, remote_addr: str) -> int:
         """Seconds remaining in the lockout, or 0 if not locked."""
-        entry = self._failures.get(self._key(username, remote_addr))
+        if self.max_attempts <= 0:
+            return 0
+        entry = self.store.get(self._key(username, remote_addr))
         if not entry:
             return 0
         count, last_failure = entry
         if count < self.max_attempts:
             return 0
         remaining = int(self.lockout_seconds - (time.time() - last_failure))
-        if remaining <= 0:
-            self._failures.pop(self._key(username, remote_addr), None)
-            return 0
-        return remaining
+        return max(remaining, 0)
 
     def record_failure(self, username: str, remote_addr: str) -> None:
-        now = time.time()
-        self._prune(now)
-        key = self._key(username, remote_addr)
-        count, last_failure = self._failures.get(key, (0, now))
-        # Counting restarts once the window has elapsed.
-        if now - last_failure > self.lockout_seconds:
-            count = 0
-        self._failures[key] = (count + 1, now)
+        if self.max_attempts <= 0:
+            return
+        self.store.increment(self._key(username, remote_addr), time.time(), self.lockout_seconds)
 
     def reset(self, username: str, remote_addr: str) -> None:
-        self._failures.pop(self._key(username, remote_addr), None)
+        self.store.delete(self._key(username, remote_addr))
+
+
+#: The per-address budget is kept under this name, across all usernames.
+ANY_USER = "\x00any"
 
 
 def get_throttle() -> LoginThrottle:
     return current_app.extensions["pdnsadmin.throttle"]
+
+
+def get_address_throttle() -> LoginThrottle:
+    """Failed sign-ins per address, whatever username they tried."""
+    return current_app.extensions["pdnsadmin.address_throttle"]
 
 
 def flash_errors(errors: list[str]) -> None:

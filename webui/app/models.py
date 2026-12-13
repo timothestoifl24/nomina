@@ -14,6 +14,7 @@ from datetime import UTC, datetime
 from sqlalchemy import (
     Boolean,
     DateTime,
+    Float,
     ForeignKey,
     Index,
     Integer,
@@ -565,3 +566,17 @@ __all__ = [
     "ROLE_USER",
     "utcnow",
 ]
+
+
+class LoginFailure(Base):
+    """Failed sign-ins per throttle key, shared by every gunicorn worker.
+
+    The key is a hash, never the username itself: people type passwords into
+    the username field often enough that storing it would keep them.
+    """
+
+    __tablename__ = "login_failures"
+
+    key: Mapped[str] = mapped_column(String(64), primary_key=True)
+    count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    last_failure: Mapped[float] = mapped_column(Float, nullable=False, default=0.0, index=True)

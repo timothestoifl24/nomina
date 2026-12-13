@@ -156,11 +156,12 @@ def resolve_identity(claim: IdentityClaim, roles: GroupRoleMap) -> User:
             # Same name, different identity. Merging them would hand the
             # existing account -- its zone grants and any pinned role -- to
             # whoever registered the name at another provider.
+            # Only the stored account is described: nothing taken from the
+            # sign-in attempt reaches the log.
             log.warning(
-                "refusing to link %s identity %r to existing account %r (%s/%s)",
-                claim.provider or claim.auth_source,
-                claim.external_id,
-                username,
+                "refused a sign-in that matched account id=%s by name only; "
+                "that account belongs to %s/%s",
+                user.id,
                 user.auth_source,
                 user.auth_provider or "-",
             )

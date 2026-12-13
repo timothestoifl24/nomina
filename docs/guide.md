@@ -561,9 +561,10 @@ lives on the Sign-in providers page above.
 - Every state-changing request needs a CSRF token. The SAML assertion consumer is
   the single exemption — it is a cross-site POST by design, authenticated by the
   assertion's own XML signature.
-- Failed logins are rate limited per username and per address. The counter lives
-  in each process, so with several gunicorn workers the effective allowance is
-  roughly `LOGIN_MAX_ATTEMPTS × workers`.
+- Failed logins are rate limited per username and address
+  (`LOGIN_MAX_ATTEMPTS`) and per address across all usernames
+  (`LOGIN_MAX_ATTEMPTS_PER_IP`). The counts are kept in the database, so the
+  limits hold across every gunicorn worker.
 - Provider secrets are encrypted at rest with a key derived from `SECRET_KEY`, so
   the `auth_providers` table does not expose OAuth client secrets, LDAP bind
   passwords or SAML private keys to anyone holding a database dump.

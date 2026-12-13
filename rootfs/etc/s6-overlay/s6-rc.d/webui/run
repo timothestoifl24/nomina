@@ -2,5 +2,11 @@
 # The admin panel, unprivileged. entrypoint.sh prepares the database (and
 # prints the setup token on a fresh install) before handing off to gunicorn.
 cd /app || exit 1
-exec /command/s6-env HOME=/home/webui /command/s6-setuidgid webui /app/entrypoint.sh \
+# S6_KEEP_ENV hands every service the whole container environment. These are
+# credentials the panel never uses -- the PowerDNS role, the database
+# superuser -- so a compromised panel must not inherit them.
+exec /command/s6-env HOME=/home/webui /usr/bin/env \
+  -u PDNS_GPGSQL_PASSWORD -u PDNS_GPGSQL_PASSWORD_FILE \
+  -u DB_ADMIN_PASSWORD -u DB_ADMIN_PASSWORD_FILE -u POSTGRES_PASSWORD \
+  /command/s6-setuidgid webui /app/entrypoint.sh \
   gunicorn --config gunicorn.conf.py wsgi:application

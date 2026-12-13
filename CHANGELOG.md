@@ -24,6 +24,13 @@ from their labels. Upgrade instructions live in
 - Signing out, changing your password, or an administrator resetting it now
   ends every other session of that account, including copied cookies.
   **Everyone is signed out once after upgrading.**
+- The sign-in and API-token throttles now keep their counts in the database,
+  so the limits are exact across gunicorn workers (they were per worker), and
+  a new per-address budget, `LOGIN_MAX_ATTEMPTS_PER_IP` (default 50), stops
+  password spraying across many usernames.
+- The panel can no longer read the PowerDNS database password, and no longer
+  receives the database superuser credentials (`DB_ADMIN_PASSWORD`,
+  `POSTGRES_PASSWORD`) or, after start-up, `BOOTSTRAP_ADMIN_PASSWORD`.
 
 ## [1.0.0] — unreleased
 

@@ -600,6 +600,10 @@ def build_config() -> dict:
         # Brute-force protection on the local login form
         "LOGIN_MAX_ATTEMPTS": env_int("LOGIN_MAX_ATTEMPTS", 10),
         "LOGIN_LOCKOUT_SECONDS": env_int("LOGIN_LOCKOUT_SECONDS", 300),
+        # Failed sign-ins from one address across all usernames; 0 turns it
+        # off. Behind a proxy, set TRUSTED_PROXY_COUNT or every client shares
+        # the proxy's address and this budget.
+        "LOGIN_MAX_ATTEMPTS_PER_IP": env_int("LOGIN_MAX_ATTEMPTS_PER_IP", 50),
         # First-run bootstrap of the initial administrator
         "BOOTSTRAP_ADMIN_USERNAME": env_str("BOOTSTRAP_ADMIN_USERNAME", "admin"),
         "BOOTSTRAP_ADMIN_PASSWORD": env_secret("BOOTSTRAP_ADMIN_PASSWORD"),

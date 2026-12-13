@@ -12,7 +12,13 @@ from . import database, firstrun
 from .config import ConfigError, build_config
 from .icons import icon_class
 from .pdns import COMMON_RECORD_TYPES, ZONE_KINDS, client_from_config, relative_name
-from .security import LoginThrottle, csrf_token, current_user, validate_csrf
+from .security import (
+    DatabaseThrottleStore,
+    LoginThrottle,
+    csrf_token,
+    current_user,
+    validate_csrf,
+)
 
 __version__ = "1.0.0"
 
@@ -66,9 +72,19 @@ def create_app(overrides: dict | None = None) -> Flask:
 
     database.init_app(app)
 
+    # In the database, so the limit is exact across gunicorn workers.
+    throttle_store = DatabaseThrottleStore()
     app.extensions["pdnsadmin.throttle"] = LoginThrottle(
         max_attempts=app.config["LOGIN_MAX_ATTEMPTS"],
         lockout_seconds=app.config["LOGIN_LOCKOUT_SECONDS"],
+        store=throttle_store,
+    )
+    # Rotating usernames from one address (password spraying) never trips the
+    # per-username limit; this budget counts them all together.
+    app.extensions["pdnsadmin.address_throttle"] = LoginThrottle(
+        max_attempts=app.config["LOGIN_MAX_ATTEMPTS_PER_IP"],
+        lockout_seconds=app.config["LOGIN_LOCKOUT_SECONDS"],
+        store=throttle_store,
     )
 
     from .auth import oauth as oauth_auth

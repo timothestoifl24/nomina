@@ -75,15 +75,16 @@ rarely a reason to set them.
 | `LOCAL_AUTH_ENABLED` | `true` | Set to `false` once SSO works, to force everyone through the provider. |
 | `LOGIN_MAX_ATTEMPTS` | `10` | Failed logins allowed before a lockout, per username and address. |
 | `LOGIN_LOCKOUT_SECONDS` | `300` | How long that lockout lasts. |
+| `LOGIN_MAX_ATTEMPTS_PER_IP` | `50` | Failed logins allowed from one address across all usernames, against password spraying. `0` turns it off. Behind a proxy, set `TRUSTED_PROXY_COUNT`, or every client shares the proxy's address. |
 | `BOOTSTRAP_ADMIN_USERNAME` | `admin` | First-run administrator. Ignored once any user exists. |
 | `BOOTSTRAP_ADMIN_PASSWORD` | — | Their initial password. Set it (or `_FILE`) to skip the setup wizard. |
 | `SETUP_TOKEN` | *(random)* | The token the setup wizard asks for. Random and printed in the log unless set. |
 | `SETUP_WIZARD` | `true` | Send everyone to `/setup` while no user exists. `false` restores 1.x behaviour. |
 | `BOOTSTRAP_ADMIN_EMAIL` | *(empty)* | Optional. |
 
-The lockout counter lives in each gunicorn worker's memory, so with four workers
-the effective allowance is roughly four times `LOGIN_MAX_ATTEMPTS`. It is a speed
-bump against online guessing, not a distributed rate limiter.
+The counters live in the database, so every gunicorn worker shares them and the
+limits are exact. A success clears that username's count, but not the
+address's: one working account must not let someone reset it between guesses.
 
 Local passwords must be at least 12 characters, must not equal the username, and
 must not contain any of the obvious strings (`password`, `changeme`, `qwerty`,

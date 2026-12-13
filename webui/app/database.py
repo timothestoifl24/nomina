@@ -100,6 +100,15 @@ def get_engine() -> Engine:
     return current_app.extensions[_ENGINE_KEY]
 
 
+def new_session() -> Session:
+    """A session of its own, independent of the request's.
+
+    For writes that must commit whatever the request does next, such as a
+    failed-login count before the request answers 401.
+    """
+    return current_app.extensions[_SESSIONMAKER_KEY]()
+
+
 def get_session() -> Session:
     """The session for the current request, created on first use."""
     session: Session | None = g.get("db_session")
