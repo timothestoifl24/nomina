@@ -441,3 +441,35 @@ class TestTheRecordEditorFollowsTheLink:
         )
         with app.app_context():
             assert get_session().query(ZoneReverseLink).count() == 0
+
+
+class TestUntouchedRecordsStayUntouched:
+    """A save that changes neither the nameservers nor the SOA must not rewrite them."""
+
+    @pytest.fixture
+    def annotated(self, pdns, zone):
+        ns = pdns.rrset("example.com", "example.com", "NS")
+        ns["records"][1]["disabled"] = True
+        ns["comments"] = [{"content": "managed by hand", "account": "dns", "modified_at": 1}]
+        return pdns
+
+    def test_linking_a_reverse_zone_leaves_ns_and_soa_alone(
+        self, client, users, login, token, annotated, reverse_zone
+    ):
+        login("operator")
+        before = (
+            [dict(r) for r in annotated.rrset("example.com", "example.com", "NS")["records"]],
+            list(annotated.rrset("example.com", "example.com", "NS")["comments"]),
+        )
+        save(client, token, reverse_zones="2.0.192.in-addr.arpa.")
+        ns = annotated.rrset("example.com", "example.com", "NS")
+        assert (ns["records"], ns["comments"]) == before
+        assert ns["records"][1]["disabled"] is True
+        assert ns["comments"][0]["content"] == "managed by hand"
+
+    def test_a_changed_set_keeps_its_comment(self, client, users, login, token, annotated):
+        login("operator")
+        save(client, token, nameservers="ns1.example.com\nns3.example.com")
+        ns = annotated.rrset("example.com", "example.com", "NS")
+        assert [r["content"] for r in ns["records"]] == ["ns1.example.com.", "ns3.example.com."]
+        assert ns["comments"][0]["content"] == "managed by hand"

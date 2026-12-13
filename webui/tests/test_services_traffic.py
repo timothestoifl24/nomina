@@ -10,7 +10,14 @@ import pytest
 
 from app import dnsdist_managed as dm
 from app.database import get_session
-from app.models import AuditLog, DnsdistBlocklist, DnsdistPool, DnsdistRule, User
+from app.models import (
+    AuditLog,
+    DnsdistBackend,
+    DnsdistBlocklist,
+    DnsdistPool,
+    DnsdistRule,
+    User,
+)
 from app.services import traffic as service
 from app.services.errors import (
     ConfigError,
@@ -189,3 +196,44 @@ def test_lua_revisions(ctx, tmp_path):
     assert page.revisions[0].note == f"restored revision {first.id}"
     with pytest.raises(NotFound):
         service.restore_lua(admin, 9999)
+
+
+def test_renaming_a_pool_moves_everything_that_names_it(ctx):
+    admin = ctx["admin"]
+    service.save_pool(admin, name="upstream")
+    service.save_pool(admin, name="spare", failover_pool="upstream")
+    service.save_backend(admin, pool="upstream", address="192.0.2.1")
+    service.save_rule(admin, matches=[], action="pool", action_value="upstream", description="x")
+
+    service.save_pool(admin, name="primary", original="upstream", policy="roundrobin")
+
+    db = get_session()
+    assert db.get(DnsdistPool, "upstream") is None
+    assert db.get(DnsdistPool, "primary").policy == "roundrobin"
+    assert db.get(DnsdistPool, "spare").failover_pool == "primary"
+    assert [b.pool for b in db.query(DnsdistBackend)] == ["primary"]
+    assert db.query(DnsdistRule).one().action_value == "primary"
+
+
+def test_a_pool_cannot_be_renamed_onto_another_or_a_builtin(ctx):
+    admin = ctx["admin"]
+    service.save_pool(admin, name="one")
+    service.save_pool(admin, name="two")
+    with pytest.raises(Conflict, match="already exists"):
+        service.save_pool(admin, name="two", original="one")
+    builtin = get_session().query(DnsdistPool).filter_by(builtin=True).first().name
+    with pytest.raises(Conflict, match="built-in"):
+        service.save_pool(admin, name="renamed", original=builtin)
+    assert get_session().get(DnsdistPool, builtin) is not None
+
+
+def test_changes_are_serialized_across_workers(ctx, monkeypatch):
+    """On PostgreSQL every change takes the advisory lock before it reads anything."""
+    statements = []
+    db = get_session()
+    monkeypatch.setattr(db.get_bind().dialect, "name", "postgresql")
+    monkeypatch.setattr(
+        db, "execute", lambda stmt, params=None: statements.append((str(stmt), params))
+    )
+    service._serialize()
+    assert statements == [("SELECT pg_advisory_xact_lock(:key)", {"key": service._CONFIG_LOCK_KEY})]

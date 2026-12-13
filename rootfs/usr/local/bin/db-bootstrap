@@ -168,9 +168,13 @@ if [ "$DB_MODE" = internal ] && ! pdns_tables_exist; then
     # Run as the superuser: a pg_dump made with -U postgres sets ownership of
     # every object to the role that owned it, which only a superuser may do.
     # The roles exist already (step 1), so that ownership lands correctly.
+    # One transaction (--single-transaction): a restore cut short by a stop or
+    # an error leaves nothing behind. Otherwise the half-loaded database would
+    # already have public.domains, the test for "an import is still due", and
+    # the next start would skip the rest of the dump for good.
     case "$dump" in
-      *.gz) gunzip -c "$dump" | admin_psql "$DB_NAME" >/dev/null ;;
-      *) admin_psql "$DB_NAME" >/dev/null < "$dump" ;;
+      *.gz) gunzip -c "$dump" | admin_psql "$DB_NAME" --single-transaction >/dev/null ;;
+      *) admin_psql "$DB_NAME" --single-transaction >/dev/null < "$dump" ;;
     esac
     mv "$dump" "${dump}.imported"
     db_log "import finished; renamed the dump to ${dump}.imported"
