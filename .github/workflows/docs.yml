@@ -2,7 +2,7 @@ name: Docs
 
 on:
   push:
-    branches: [develop]
+    branches: [main, develop]
     paths:
       - 'docs/**'
       - 'README.md'
@@ -25,6 +25,9 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # One Pages site, two builds: main is production at the root, develop is
+  # development under /dev/. Either branch's push rebuilds and ships both, so
+  # neither deploy erases the other half.
   build:
     name: Build the site
     permissions:
@@ -33,35 +36,66 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
+          ref: develop
+          path: dev-src
           # VitePress reads the git history for each page's "last updated".
+          fetch-depth: 0
+
+      - uses: actions/checkout@v7
+        if: github.event_name != 'pull_request'
+        with:
+          ref: main
+          path: main-src
           fetch-depth: 0
 
       - uses: actions/setup-node@v7
         with:
           node-version: '22'
           cache: npm
-          cache-dependency-path: docs/package-lock.json
+          cache-dependency-path: dev-src/docs/package-lock.json
 
-      - name: Install dependencies
-        working-directory: docs
+      - name: Install dependencies (development)
+        working-directory: dev-src/docs
         run: npm ci
 
       # The diagrams render in the reader's browser, so the build cannot see
       # a broken one. Parse every Mermaid block (docs and README) here.
       - name: Check the Mermaid diagrams
-        working-directory: docs
+        working-directory: dev-src/docs
         run: npm run check:mermaid
 
-      - name: Build
-        working-directory: docs
+      - name: Build development (/dev/)
+        working-directory: dev-src/docs
+        env:
+          DOCS_CHANNEL: development
         run: npm run build
 
+      - name: Install dependencies (production)
+        if: github.event_name != 'pull_request'
+        working-directory: main-src/docs
+        run: npm ci
+
+      - name: Build production (/)
+        if: github.event_name != 'pull_request'
+        working-directory: main-src/docs
+        env:
+          DOCS_CHANNEL: production
+        run: npm run build
+
+      - name: Assemble the site
+        if: github.event_name != 'pull_request'
+        run: |
+          mkdir -p _site
+          cp -R main-src/docs/.vitepress/dist/. _site/
+          mkdir -p _site/dev
+          cp -R dev-src/docs/.vitepress/dist/. _site/dev/
+
       - name: Upload the artifact
-        # Only the push to main needs one; pull requests just prove it builds.
+        # Pull requests just prove the development build works.
         if: github.event_name != 'pull_request'
         uses: actions/upload-pages-artifact@v5
         with:
-          path: docs/.vitepress/dist
+          path: _site
 
   deploy:
     name: Deploy to GitHub Pages
