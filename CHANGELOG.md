@@ -40,7 +40,7 @@ from their labels. Upgrade instructions live in
   receives the database superuser credentials (`DB_ADMIN_PASSWORD`,
   `POSTGRES_PASSWORD`) or, after start-up, `BOOTSTRAP_ADMIN_PASSWORD`.
 
-## [1.0.0] — unreleased
+## [1.0.0] — 2026-12-13
 
 First release of Nomina, the successor to PowerDNS Admin 1.x (that project is
 archived; its history stays in the old repository). Same data and features,
