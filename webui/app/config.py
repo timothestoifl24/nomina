@@ -554,6 +554,10 @@ def build_config() -> dict:
         "DNSDIST_BINARY": env_str("DNSDIST_BINARY", "/usr/bin/dnsdist"),
         "TLS_DIR": env_str("TLS_DIR", "/var/lib/powerdns/tls"),
         # Who gets recursion; also the default exemption from dynamic blocks.
+        # Addresses the container runtime rewrites outside clients to (source
+        # NAT: Docker Desktop, Podman machine, rootless port forwarders). They
+        # never get recursion and are never exempt from rate limiting.
+        "DNS_NAT_SOURCE": env_list("DNS_NAT_SOURCE", ()),
         "RECURSOR_ALLOW_FROM": env_list(
             "RECURSOR_ALLOW_FROM",
             (

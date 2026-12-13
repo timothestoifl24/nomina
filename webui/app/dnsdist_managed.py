@@ -254,6 +254,9 @@ class State:
     settings: dict = field(default_factory=lambda: json.loads(json.dumps(DEFAULT_SETTINGS)))
     custom_lua: str = ""
     blocklist_dir: str = "/var/lib/powerdns/dnsdist/blocklists"
+    #: Addresses the container runtime rewrites outside clients to
+    #: (DNS_NAT_SOURCE). Never recursion, never exempt from rate limits.
+    nat_sources: list[str] = field(default_factory=list)
 
 
 def merged_settings(stored: dict | None) -> dict:
@@ -326,6 +329,7 @@ def load_state(config) -> State:
         settings=load_settings(),
         custom_lua=latest.content if latest else "",
         blocklist_dir=os.path.join(config.get("DNSDIST_STATE_DIR", ""), "blocklists"),
+        nat_sources=list(config.get("DNS_NAT_SOURCE") or []),
     )
 
 
@@ -532,6 +536,17 @@ def _routing(lines: list[str], condition: str, start: str, pools: dict[str, Dnsd
         lines.append(f"addAction({condition}, PoolAction({lua_str(start)}))")
 
 
+def _nat_hosts(state: State) -> list[str]:
+    """DNS_NAT_SOURCE as host networks (/32 or /128)."""
+    hosts = []
+    for value in state.nat_sources:
+        try:
+            hosts.append(str(ipaddress.ip_network(ipaddress.ip_address(value.strip()))))
+        except ValueError as exc:
+            raise ManagedConfigError(f"DNS_NAT_SOURCE: {value!r} is not an address") from exc
+    return hosts
+
+
 def render(state: State) -> str:
     lines: list[str] = [
         "-- Managed by Nomina (Traffic). Rewritten on every change from the",
@@ -652,6 +667,11 @@ def render(state: State) -> str:
     nets = [check_network(n) for n in state.recursive_networks]
     lines.append("pdnsRecursive = newNMG()")
     lines.append(f"for _, m in ipairs({lua_list(nets)}) do pdnsRecursive:addMask(m) end")
+    nat = _nat_hosts(state)
+    if nat:
+        # Behind source NAT every outside client arrives from these addresses,
+        # which usually sit inside a private range: carve them back out.
+        lines.append(f'for _, m in ipairs({lua_list(nat)}) do pdnsRecursive:addMask("!" .. m) end')
     _routing(lines, "AndRule({RDRule(), NetmaskGroupRule(pdnsRecursive)})", "recursor", pools)
     _routing(lines, "AllRule()", "auth", pools)
     lines.append("")
@@ -711,6 +731,11 @@ def render(state: State) -> str:
         exclude = [check_network(n) for n in dyn.get("exclude") or []]
         if exclude:
             lines.append(f"pdnsDynBlocks:excludeRange({lua_list(exclude)})")
+        nat = _nat_hosts(state)
+        if nat:
+            # The more specific range wins, so this re-includes NATed clients
+            # that an excluded private range would otherwise cover.
+            lines.append(f"pdnsDynBlocks:includeRange({lua_list(nat)})")
         lines.append("function maintenance() pdnsDynBlocks:apply() end")
     else:
         lines.append("pdnsDynBlocks = nil")

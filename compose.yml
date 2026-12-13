@@ -42,6 +42,12 @@ services:
       # Anything wider makes this an open resolver, which will be found and
       # used to amplify attacks on others.
       RECURSOR_ALLOW_FROM: ${RECURSOR_ALLOW_FROM:-127.0.0.0/8,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,::1/128,fc00::/7,fe80::/10}
+      # Runtimes that rewrite the client address on published ports (Docker
+      # Desktop, Podman machine, rootless Docker/Podman) make every outside
+      # client look private -- an open resolver. Name the address they arrive
+      # from here (see docs, "Source NAT"): it then never gets recursion and is
+      # never exempt from the rate limit.
+      DNS_NAT_SOURCE: ${DNS_NAT_SOURCE:-}
       # process-no-validate, not process: a forwarded zone's data does not
       # come from the public DNS chain and so cannot be validated against it.
       RECURSOR_DNSSEC: ${RECURSOR_DNSSEC:-process-no-validate}

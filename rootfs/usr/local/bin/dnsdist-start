@@ -238,7 +238,21 @@ render() {
   fi
   echo
   echo "-- Everything the panel manages."
-  echo "dofile($managed_expr)"
+  if [ "$mode" = real ]; then
+    # managed.lua is writable by the panel's user, so it must never run as
+    # root. dnsdist parses this file as root and drops to _dnsdist only
+    # afterwards; the maintenance thread runs after that drop -- the same
+    # context the panel's live apply already uses -- so load it from there.
+    echo "local nominaManagedLoaded = false"
+    echo "addMaintenanceCallback(function()"
+    echo "  if nominaManagedLoaded then return end"
+    echo "  nominaManagedLoaded = true"
+    echo "  local ok, err = pcall(dofile, $managed_expr)"
+    echo "  if not ok then errlog(\"managed.lua failed to load: \" .. tostring(err)) end"
+    echo "end)"
+  else
+    echo "dofile($managed_expr)"
+  fi
 }
 
 # A first-start managed.lua, until the panel writes the real one: the same
@@ -256,6 +270,12 @@ bootstrap_managed() {
       [ -n "$net" ] || continue
       check_address "$net"
       echo "pdnsRecursive:addMask($(lua_string "$net"))"
+    done
+    for net in ${DNS_NAT_SOURCE:-}; do
+      net="${net//[[:space:]]/}"
+      [ -n "$net" ] || continue
+      check_address "$net"
+      echo "pdnsRecursive:addMask($(lua_string "!$net"))"
     done
     unset IFS
     echo "addAction(AndRule({RDRule(), NetmaskGroupRule(pdnsRecursive)}), PoolAction(\"recursor\"))"
@@ -315,9 +335,15 @@ render "$(head -c 32 /dev/zero | base64 -w0)" "check-only" \
 chown root:webui "$CHECK"
 chmod 0640 "$CHECK"
 
-/usr/bin/dnsdist --check-config -C "$CONFIG" >/dev/null || {
-  log "the generated configuration does not load:"
-  /usr/bin/dnsdist --check-config -C "$CONFIG" >&2 || true
+# managed.lua is checked through the check copy, and as webui: it is the
+# panel's file, and nothing it contains may run as root. The real config no
+# longer executes it at parse time, so the root check below cannot either.
+check_managed() {
+  /command/s6-setuidgid webui /usr/bin/dnsdist --check-config -C "$CHECK" "$@"
+}
+check_managed >/dev/null 2>&1 || {
+  log "the panel's managed.lua does not load:"
+  check_managed >&2 || true
   # A broken managed.lua must not take DNS down: fall back to the bootstrap
   # routing and say so. The panel shows the error when it next applies.
   if [ -s "$MANAGED" ] && ! grep -q "^-- Bootstrap routing" "$MANAGED"; then
@@ -326,15 +352,16 @@ chmod 0640 "$CHECK"
     log "moved the panel's managed.lua aside (managed.lua.rejected) and started with bootstrap routing"
   fi
 }
-# Keys generated while checking belong to root and stay private.
-[ -e "$STATE/dnscrypt/provider.key" ] && chmod 0600 "$STATE/dnscrypt/provider.key"
-[ -e "$STATE/dnscrypt/resolver.key" ] && chmod 0600 "$STATE/dnscrypt/resolver.key"
-[ -e "$STATE/dnscrypt/provider.pub" ] && chmod 0644 "$STATE/dnscrypt/provider.pub" && chgrp webui "$STATE/dnscrypt/provider.pub"
+# Safe as root: the real config only registers the deferred managed.lua load.
 /usr/bin/dnsdist --check-config -C "$CONFIG" >/dev/null || {
   log "the generated configuration does not load:"
   /usr/bin/dnsdist --check-config -C "$CONFIG" >&2 || true
   exit 1
 }
+# Keys generated while checking belong to root and stay private.
+[ -e "$STATE/dnscrypt/provider.key" ] && chmod 0600 "$STATE/dnscrypt/provider.key"
+[ -e "$STATE/dnscrypt/resolver.key" ] && chmod 0600 "$STATE/dnscrypt/resolver.key"
+[ -e "$STATE/dnscrypt/provider.pub" ] && chmod 0644 "$STATE/dnscrypt/provider.pub" && chgrp webui "$STATE/dnscrypt/provider.pub"
 
 log "starting dnsdist on ${DNSDIST_LISTEN}"
 # Group webui: dnsdist reads the panel-written managed.lua, blocklists and
