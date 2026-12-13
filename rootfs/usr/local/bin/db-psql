@@ -1,0 +1,41 @@
+#!/bin/bash
+# psql against the stack's database, in either DB_MODE:
+#
+#   docker compose exec app db-psql                  # interactive
+#   docker compose exec -T app db-psql -c '\dt'
+#   docker compose exec app db-psql --as pdns        # as the PowerDNS role
+#   docker compose exec app db-psql --as pdnsadmin   # as the panel's role
+#
+# Default identity: the postgres superuser for the embedded database,
+# DB_ADMIN_USER for an external one (or the PowerDNS role when that is unset).
+set -euo pipefail
+export DB_LOG_TAG=db-psql
+# shellcheck source=/dev/null
+. /usr/local/bin/db-env
+
+as=""
+if [ "${1:-}" = --as ]; then
+  as="${2:?--as needs a role: pdns or pdnsadmin}"
+  shift 2
+fi
+
+case "$as" in
+  "")
+    if [ "$DB_MODE" = internal ]; then
+      exec runuser -u postgres -- psql -X -h /var/run/postgresql -p "$DB_PORT" -d "$DB_NAME" "$@"
+    elif [ "$DB_HAS_ADMIN" = true ]; then
+      PGPASSWORD="$(db_secret DB_ADMIN_PASSWORD)" exec psql -X -h "$DB_HOST" -p "$DB_PORT" \
+        -U "$DB_ADMIN_USER" -d "$DB_NAME" "$@"
+    fi
+    as=pdns
+    ;;
+esac
+case "$as" in
+  pdns | "$PDNS_DB_USER")
+    PGPASSWORD="$(db_secret PDNS_GPGSQL_PASSWORD)" exec psql -X -h "$DB_HOST" -p "$DB_PORT" \
+      -U "$PDNS_DB_USER" -d "$DB_NAME" "$@" ;;
+  pdnsadmin | "$WEBUI_DB_USER")
+    PGPASSWORD="$(db_secret DB_PASSWORD)" exec psql -X -h "$DB_HOST" -p "$DB_PORT" \
+      -U "$WEBUI_DB_USER" -d "$DB_NAME" "$@" ;;
+  *) db_die "--as takes pdns or pdnsadmin, not '${as}'" ;;
+esac

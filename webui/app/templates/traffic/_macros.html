@@ -1,0 +1,14 @@
+{% macro post_button(url, label, icon, cls='btn-ghost-secondary', confirm=None) -%}
+  <form method="post" action="{{ url }}" class="d-inline" {% if confirm %}data-confirm="{{ confirm }}"{% endif %}>
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <button type="submit" class="btn btn-sm {{ cls }}" title="{{ label }}" aria-label="{{ label }}">
+      <i class="{{ icon }}"></i>
+    </button>
+  </form>
+{%- endmacro %}
+
+{% macro readonly_note() -%}
+  {% if not current_user.is_admin %}
+    <div class="alert alert-info"><i class="fa-solid fa-eye me-2"></i>You can look; changes need an administrator.</div>
+  {% endif %}
+{%- endmacro %}

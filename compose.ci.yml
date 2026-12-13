@@ -1,0 +1,22 @@
+# Overrides used only by the CI smoke test.
+#
+# Applied via COMPOSE_FILE=compose.yml:compose.build.yml:compose.ci.yml, so the
+# workflow still calls plain `docker compose` and exercises the real
+# compose.yml alongside it.
+
+services:
+  app:
+    environment:
+      # Known in advance so the smoke test can complete the setup wizard
+      # without scraping the log. Never set this in a real deployment.
+      SETUP_TOKEN: ci-setup-token-0123456789
+      # PowerDNS keeps the list of zones in memory and refreshes it every
+      # zone-cache-refresh-interval seconds (300 by default), so a zone created
+      # through the API seconds ago can be invisible to a query for minutes.
+      # 0 disables the cache, which is what makes the smoke test deterministic.
+      PDNS_SETTING_zone_cache_refresh_interval: "0"
+      # The smoke test needs to see what the recursor decided: at the default
+      # level everything below Warning is suppressed, including the lines that
+      # say which addresses it bound and which zones it loaded from the API.
+      RECURSOR_LOGLEVEL: "6"
+      RECURSOR_QUIET: "false"

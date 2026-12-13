@@ -1,0 +1,43 @@
+# Categories for the release notes GitHub generates from merged pull requests.
+#
+# The release workflow calls the generate-notes API, which reads this file and
+# sorts every PR merged since the previous tag into the sections below. A PR
+# lands in the first category whose labels it carries, so the order matters.
+# Labels come from .github/labeler.yml (by changed files) and by hand; the
+# set matches the other timothestoifl24 projects.
+#
+# The hand-written summary in CHANGELOG.md is what the release leads with; this
+# is the exhaustive list underneath it, and it is what catches the PRs nobody
+# remembered to write down.
+changelog:
+  exclude:
+    authors:
+      - github-actions[bot]
+    labels:
+      - skip-changelog
+      - duplicate
+      - invalid
+      - question
+
+  categories:
+    - title: Breaking changes
+      labels: [breaking-change]
+    - title: Security
+      labels: [security]
+    - title: New features
+      labels: [enhancement]
+    - title: Bug fixes
+      labels: [bug]
+    - title: Performance
+      labels: [performance]
+    - title: API
+      labels: [api]
+    - title: Documentation
+      labels: [documentation]
+    - title: Maintenance
+      labels: [refactor, tests, chore, dependencies, github_actions]
+    # Everything that carried no label at all. Deliberately last and
+    # deliberately present: a silently dropped PR is worse than an untidy
+    # section, and this is the prompt to go and label it.
+    - title: Other changes
+      labels: ["*"]

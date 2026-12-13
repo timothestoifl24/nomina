@@ -1,0 +1,66 @@
+#!/bin/bash
+# Points /var/lib/powerdns/tls/current.{crt,key} at the certificate the
+# encrypted DNS listeners should use, in order of preference:
+#
+#   1. DNSDIST_TLS_CERT_FILE / DNSDIST_TLS_KEY_FILE -- your own, e.g. the
+#      certificate your reverse proxy already renews
+#   2. the certificate the acme service obtained for ACME_DOMAINS
+#   3. a self-signed certificate, generated once, so DoT/DoH/DoQ/DoH3 work
+#      from the first start (clients have to trust or pin it)
+#
+# The links never change underneath dnsdist without a reloadAllCertificates()
+# afterwards: the acme service calls that after every renewal.
+set -euo pipefail
+
+TLS=/var/lib/powerdns/tls
+ACME_DOMAINS="${ACME_DOMAINS:-}"
+primary="${ACME_DOMAINS%%,*}"
+primary="${primary//[[:space:]]/}"
+: "${DNSDIST_TLS_HOSTNAME:=${primary:-nomina.local}}"
+
+log() { printf '%s tls-select: %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$*" >&2; }
+
+install -d -m 0750 -o root -g webui "$TLS"
+
+link() {
+  ln -sfn "$1" "$TLS/current.crt"
+  ln -sfn "$2" "$TLS/current.key"
+  printf '%s\n' "$3" > "$TLS/source"
+  chmod 0644 "$TLS/source"
+}
+
+if [ -n "${DNSDIST_TLS_CERT_FILE:-}" ] || [ -n "${DNSDIST_TLS_KEY_FILE:-}" ]; then
+  [ -r "${DNSDIST_TLS_CERT_FILE:-}" ] || { log "DNSDIST_TLS_CERT_FILE is not readable"; exit 1; }
+  [ -r "${DNSDIST_TLS_KEY_FILE:-}" ] || { log "DNSDIST_TLS_KEY_FILE is not readable"; exit 1; }
+  link "$DNSDIST_TLS_CERT_FILE" "$DNSDIST_TLS_KEY_FILE" own
+  log "using your certificate ${DNSDIST_TLS_CERT_FILE}"
+  exit 0
+fi
+
+# Copied there by acme-deploy after every successful issue or renewal.
+if [ -n "$primary" ] && [ -s "$TLS/acme/live.crt" ] && [ -s "$TLS/acme/live.key" ]; then
+  link "$TLS/acme/live.crt" "$TLS/acme/live.key" acme
+  log "using the ACME certificate for ${primary}"
+  exit 0
+fi
+
+if [ ! -s "$TLS/selfsigned.crt" ] || [ ! -s "$TLS/selfsigned.key" ] \
+   || ! openssl x509 -checkend 2592000 -noout -in "$TLS/selfsigned.crt" >/dev/null 2>&1; then
+  sans="DNS:${DNSDIST_TLS_HOSTNAME}"
+  if [ -n "$ACME_DOMAINS" ]; then
+    sans=""
+    IFS=, read -ra names <<< "$ACME_DOMAINS"
+    for name in "${names[@]}"; do
+      name="${name//[[:space:]]/}"
+      [ -n "$name" ] && sans="${sans:+$sans,}DNS:${name}"
+    done
+  fi
+  openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes \
+    -days 825 -subj "/CN=${DNSDIST_TLS_HOSTNAME}" -addext "subjectAltName=${sans}" \
+    -keyout "$TLS/selfsigned.key" -out "$TLS/selfsigned.crt" 2>/dev/null
+  chown root:webui "$TLS/selfsigned.key" "$TLS/selfsigned.crt"
+  chmod 0640 "$TLS/selfsigned.key"
+  chmod 0644 "$TLS/selfsigned.crt"
+  log "generated a self-signed certificate for ${DNSDIST_TLS_HOSTNAME}"
+fi
+link "$TLS/selfsigned.crt" "$TLS/selfsigned.key" self-signed

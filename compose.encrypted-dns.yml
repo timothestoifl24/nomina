@@ -1,0 +1,35 @@
+# Encrypted DNS: DNS over TLS, HTTPS, QUIC and HTTP/3, and DNSCrypt.
+#
+#   docker compose -f compose.yml -f compose.encrypted-dns.yml up -d
+#
+# Each transport is switched on by its DNSDIST_* variable (all on here) and
+# published on the host port below. 443 is often a reverse proxy's already:
+# move DOH_PORT elsewhere, or let the proxy forward /dns-query instead.
+#
+# Certificates: a self-signed one is generated on first start. Bring your
+# own with DNSDIST_TLS_CERT_FILE / DNSDIST_TLS_KEY_FILE (mount them), or get
+# one from Let's Encrypt with ACME_DOMAINS and ACME_EMAIL -- see the docs.
+
+services:
+  app:
+    environment:
+      DNSDIST_DOT: ${DNSDIST_DOT:-true}
+      DNSDIST_DOH: ${DNSDIST_DOH:-true}
+      DNSDIST_DOQ: ${DNSDIST_DOQ:-true}
+      DNSDIST_DOH3: ${DNSDIST_DOH3:-true}
+      DNSDIST_DNSCRYPT: ${DNSDIST_DNSCRYPT:-true}
+      DNSDIST_TLS_HOSTNAME: ${DNSDIST_TLS_HOSTNAME:-}
+      DNSDIST_TLS_CERT_FILE: ${DNSDIST_TLS_CERT_FILE:-}
+      DNSDIST_TLS_KEY_FILE: ${DNSDIST_TLS_KEY_FILE:-}
+      ACME_DOMAINS: ${ACME_DOMAINS:-}
+      ACME_EMAIL: ${ACME_EMAIL:-}
+      ACME_CHALLENGE: ${ACME_CHALLENGE:-dns}
+      ACME_DNS_PROVIDER: ${ACME_DNS_PROVIDER:-pdns}
+      ACME_STAGING: ${ACME_STAGING:-false}
+    ports:
+      - "${ENCRYPTED_DNS_BIND_ADDRESS:-0.0.0.0}:${DOT_PORT:-853}:853/tcp"     # DoT
+      - "${ENCRYPTED_DNS_BIND_ADDRESS:-0.0.0.0}:${DOQ_PORT:-853}:853/udp"     # DoQ
+      - "${ENCRYPTED_DNS_BIND_ADDRESS:-0.0.0.0}:${DOH_PORT:-443}:443/tcp"     # DoH
+      - "${ENCRYPTED_DNS_BIND_ADDRESS:-0.0.0.0}:${DOH3_PORT:-443}:443/udp"    # DoH3
+      - "${ENCRYPTED_DNS_BIND_ADDRESS:-0.0.0.0}:${DNSCRYPT_PORT:-8443}:8443/tcp"
+      - "${ENCRYPTED_DNS_BIND_ADDRESS:-0.0.0.0}:${DNSCRYPT_PORT:-8443}:8443/udp"

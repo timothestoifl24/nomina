@@ -1,0 +1,166 @@
+{% extends "base.html" %}
+{% block title %}My profile · {{ site_name }}{% endblock %}
+{% block header_pretitle %}Account{% endblock %}
+{% block header_title %}My profile{% endblock %}
+{% block header_actions %}
+  <div class="btn-list">
+    {% if user.is_local %}
+      <button type="button" class="btn" data-bs-toggle="modal" data-bs-target="#change-password">
+        <i class="fa-solid fa-key me-2"></i>Change password
+      </button>
+    {% endif %}
+    {% if api_enabled %}
+      <a href="{{ url_for('profile.tokens') }}" class="btn btn-primary">
+        <i class="fa-solid fa-code me-2"></i>API tokens
+      </a>
+    {% endif %}
+  </div>
+{% endblock %}
+
+{% block content %}
+  <div class="row row-cards">
+    <div class="col-lg-6">
+      <form method="post" action="{{ url_for('profile.update') }}" class="card">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <div class="card-header"><h3 class="card-title">Details</h3></div>
+        <div class="card-body">
+          <div class="mb-3">
+            <label class="form-label" for="username">Username</label>
+            <input type="text" id="username" class="form-control" value="{{ user.username }}"
+                   disabled>
+          </div>
+
+          {% if user.is_local %}
+            <div class="mb-3">
+              <label class="form-label" for="display_name">Display name</label>
+              <input type="text" id="display_name" name="display_name" class="form-control"
+                     value="{{ user.display_name }}">
+            </div>
+            <div class="mb-0">
+              <label class="form-label" for="email">E-mail</label>
+              <input type="email" id="email" name="email" class="form-control"
+                     value="{{ user.email }}">
+            </div>
+          {% else %}
+            <div class="alert alert-info mb-0" role="alert">
+              <i class="fa-solid fa-circle-info me-2"></i>
+              You sign in through <strong>{{ user.auth_provider or user.auth_source }}</strong>.
+              Your name, e-mail address and role are refreshed from there each time you
+              sign in.
+            </div>
+          {% endif %}
+        </div>
+        {% if user.is_local %}
+          <div class="card-footer text-end">
+            <button type="submit" class="btn btn-primary">
+              <i class="fa-solid fa-floppy-disk me-2"></i>Save
+            </button>
+          </div>
+        {% endif %}
+      </form>
+
+    </div>
+
+    <div class="col-lg-6">
+      <div class="card">
+        <div class="card-header"><h3 class="card-title">Access</h3></div>
+        <div class="card-body">
+          <dl class="row mb-0">
+            <dt class="col-5 text-secondary">Role</dt>
+            <dd class="col-7">
+              <span class="badge bg-blue-lt">{{ user.role }}</span>
+            </dd>
+            <dt class="col-5 text-secondary">Sign-in method</dt>
+            <dd class="col-7">{{ user.auth_provider or user.auth_source }}</dd>
+            <dt class="col-5 text-secondary">Zones</dt>
+            <dd class="col-7">
+              {% if user.is_operator %}
+                every zone
+              {% elif user.granted_zones %}
+                <div class="font-monospace small">
+                  {% for zone in user.granted_zones %}<div>{{ zone }}</div>{% endfor %}
+                </div>
+              {% else %}
+                <span class="text-secondary">none granted yet</span>
+              {% endif %}
+            </dd>
+            <dt class="col-5 text-secondary">Member since</dt>
+            <dd class="col-7">{{ user.created_at | datetime }}</dd>
+          </dl>
+        </div>
+      </div>
+
+      <div class="card mt-3">
+        <div class="card-header"><h3 class="card-title">Your recent activity</h3></div>
+        {% if history %}
+          <div class="table-responsive">
+            <table class="table card-table table-vcenter">
+              <tbody>
+                {% for entry in history %}
+                  <tr>
+                    <td class="text-secondary text-nowrap small">
+                      {{ entry.created_at | datetime }}
+                    </td>
+                    <td>
+                      <span class="badge {{ 'bg-secondary-lt' if entry.success else 'bg-red-lt' }}">
+                        {{ entry.action }}
+                      </span>
+                      {% if entry.target %}
+                        <div class="font-monospace small text-break mt-1">{{ entry.target }}</div>
+                      {% endif %}
+                    </td>
+                  </tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+        {% else %}
+          <div class="card-body text-secondary">Nothing recorded yet.</div>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+
+  {% if user.is_local %}
+    {# Opened by "Change password" above; app.js reopens it when the page is
+       reached with #change-password, so a rejected attempt lands back in it. #}
+    <div class="modal modal-blur fade" id="change-password" tabindex="-1"
+         aria-labelledby="change-password-title" aria-hidden="true">
+      <div class="modal-dialog modal-dialog-centered" role="document">
+        <form method="post" action="{{ url_for('profile.change_password') }}" class="modal-content">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <div class="modal-header">
+            <h5 class="modal-title" id="change-password-title">
+              <i class="fa-solid fa-key text-primary me-2"></i>Change password
+            </h5>
+            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+          </div>
+          <div class="modal-body">
+            <div class="mb-3">
+              <label class="form-label required" for="current_password">Current password</label>
+              <input type="password" id="current_password" name="current_password"
+                     class="form-control" autocomplete="current-password" required>
+            </div>
+            <div class="mb-3">
+              <label class="form-label required" for="new_password">New password</label>
+              <input type="password" id="new_password" name="new_password" class="form-control"
+                     autocomplete="new-password" minlength="12" required>
+              <small class="form-hint">At least 12 characters.</small>
+            </div>
+            <div>
+              <label class="form-label required" for="confirm_password">Repeat new password</label>
+              <input type="password" id="confirm_password" name="confirm_password"
+                     class="form-control" autocomplete="new-password" required>
+            </div>
+          </div>
+          <div class="modal-footer">
+            <button type="button" class="btn" data-bs-dismiss="modal">Cancel</button>
+            <button type="submit" class="btn btn-primary">
+              <i class="fa-solid fa-key me-2"></i>Change password
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  {% endif %}
+{% endblock %}

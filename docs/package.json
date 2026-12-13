@@ -1,0 +1,29 @@
+{
+  "name": "nomina-docs",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Documentation site for the PowerDNS + PostgreSQL + Tabler admin panel stack",
+  "license": "GPL-3.0-or-later",
+  "type": "module",
+  "scripts": {
+    "dev": "vitepress dev .",
+    "build": "vitepress build .",
+    "preview": "vitepress preview .",
+    "check:mermaid": "node scripts/check-mermaid.mjs"
+  },
+  "devDependencies": {
+    "@fontsource-variable/inter": "^5.3.1",
+    "@fontsource-variable/jetbrains-mono": "^5.3.1",
+    "dompurify": "^3.2.6",
+    "jsdom": "^31.0.1",
+    "mermaid": "^11.12.0",
+    "swagger-ui-dist": "^5.36.0",
+    "vitepress": "^1.6.4",
+    "vitepress-plugin-mermaid": "^2.0.17"
+  },
+  "overrides": {
+    "vite": "^6.4.5",
+    "katex": "^0.18.2"
+  },
+  "_overridesNote": "vitepress 1.6.4 is the latest stable and depends on vite ^5.4.14, but every vite 5.x carries GHSA-4w7w-66w2-5vf9, GHSA-fx2h-pf6j-xcff and GHSA-v6wh-96g9-6wx3, and pins esbuild ^0.21.3 which carries GHSA-67mh-4wv8-2f99. npm reports fixAvailable:false because no stable vitepress pulls a fixed vite. Forcing vite to 6.4.4 (6.4.4 also fixes GHSA advisories for fs.allow bypass, cross-origin middleware script execution and bundled launch-editor) also lifts esbuild to 0.25.x and clears all four; the site builds and the dev server runs. Remove this once vitepress 2.x is stable. katex is forced to ^0.18.2 (mermaid 11 asks for ^0.16) for GHSA prototype-pollution trust bypass fixed in 0.18.2; remove once mermaid depends on a fixed katex."
+}

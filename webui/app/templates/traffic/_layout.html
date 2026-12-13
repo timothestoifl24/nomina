@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block header_pretitle %}dnsdist{% endblock %}
+{% block header_title %}Traffic{% endblock %}
+{% block content %}
+  <ul class="nav nav-tabs mb-3 flex-nowrap overflow-auto" role="tablist">
+    {% for key, label, icon in traffic_tabs %}
+      {% set endpoint = 'traffic.logging_page' if key == 'logging' else 'traffic.' ~ key %}
+      <li class="nav-item">
+        <a class="nav-link text-nowrap {{ 'active' if active == key }}" href="{{ url_for(endpoint) }}">
+          <i class="{{ icon }} me-2"></i>{{ label }}
+        </a>
+      </li>
+    {% endfor %}
+  </ul>
+  {% block traffic %}{% endblock %}
+{% endblock %}

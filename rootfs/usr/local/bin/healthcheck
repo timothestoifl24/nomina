@@ -1,0 +1,17 @@
+#!/bin/bash
+# Healthy only when every part answers: the embedded database (when used),
+# dnsdist (DNS and API), the recursor (DNS and API), the authoritative server
+# and the panel. One process down is the container down.
+set -u
+fail() { echo "unhealthy: $*"; exit 1; }
+if [ "${DB_MODE:-internal}" = internal ]; then
+  pg_isready -q -h 127.0.0.1 -p "${DB_INTERNAL_PORT:-5432}" -t 2 || fail "postgres :${DB_INTERNAL_PORT:-5432}"
+fi
+timeout 2 bash -c '</dev/tcp/127.0.0.1/53' 2>/dev/null || fail "dnsdist :53"
+timeout 2 bash -c '</dev/tcp/127.0.0.1/8083' 2>/dev/null || fail "dnsdist API :8083"
+timeout 2 bash -c "</dev/tcp/127.0.0.1/${RECURSOR_INTERNAL_PORT:-5301}" 2>/dev/null || fail "recursor :${RECURSOR_INTERNAL_PORT:-5301}"
+timeout 2 bash -c '</dev/tcp/127.0.0.1/8082' 2>/dev/null || fail "recursor API :8082"
+timeout 2 bash -c "</dev/tcp/127.0.0.1/${PDNS_LOCAL_PORT:-5300}" 2>/dev/null || fail "authoritative :${PDNS_LOCAL_PORT:-5300}"
+python -c "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8080/healthz', timeout=5).status == 200 else 1)" \
+  2>/dev/null || fail "panel :8080"
+echo healthy

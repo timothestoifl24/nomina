@@ -1,0 +1,11 @@
+#!/bin/sh
+# Background work for the panel: scheduled blocklist refreshes.
+cd /app || exit 1
+# S6_KEEP_ENV hands every service the whole container environment. These are
+# credentials the panel never uses -- the PowerDNS role, the database
+# superuser -- so a compromised panel must not inherit them.
+exec /command/s6-env HOME=/home/webui /usr/bin/env \
+  -u PDNS_GPGSQL_PASSWORD -u PDNS_GPGSQL_PASSWORD_FILE \
+  -u DB_ADMIN_PASSWORD -u DB_ADMIN_PASSWORD_FILE -u POSTGRES_PASSWORD \
+  -u BOOTSTRAP_ADMIN_PASSWORD -u BOOTSTRAP_ADMIN_PASSWORD_FILE \
+  /command/s6-setuidgid webui python -m app.cli jobs

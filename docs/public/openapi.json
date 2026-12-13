@@ -1,0 +1,3817 @@
+{
+  "info": {
+    "description": "Configure the whole DNS server without the browser: zones and records,\nDNSSEC, forwarding, dnsdist traffic rules, users and the audit trail.\n\n**Authentication.** Create a personal token on your Profile page (or with\n`API_BOOTSTRAP_TOKEN` for unattended set-ups) and send it as\n`Authorization: Bearer pda_\u2026`. A token acts as its owner: the same role,\nthe same zone grants. Read tokens may only GET.\n\n**Errors** are `application/problem+json` (RFC 9457): `title`, `status`,\n`detail`, and `errors` with every problem found.\n\n**Lists** take `page` and `per_page` and report the total in `X-Total-Count`.\n",
+    "license": {
+      "name": "MIT",
+      "identifier": "MIT"
+    },
+    "title": "Nomina API",
+    "version": "1.0.0"
+  },
+  "servers": [
+    {
+      "url": "/",
+      "description": "This panel"
+    }
+  ],
+  "security": [
+    {
+      "bearerAuth": []
+    }
+  ],
+  "paths": {
+    "/api/v1/system/info": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SystemInfo"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "summary": "Versions, how the container is set up, and who the token belongs to",
+        "tags": [
+          "System"
+        ]
+      }
+    },
+    "/api/v1/system/health": {
+      "get": {
+        "responses": {
+          "503": {
+            "description": "Something the panel needs is down",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Health"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Health"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "summary": "Whether the database, PowerDNS and the recursor answer",
+        "tags": [
+          "System"
+        ]
+      }
+    },
+    "/api/v1/zones": {
+      "get": {
+        "parameters": [
+          {
+            "in": "query",
+            "name": "q",
+            "description": "Substring of the zone name",
+            "schema": {
+              "type": "string",
+              "default": ""
+            },
+            "required": false
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "schema": {
+              "type": "integer",
+              "default": 1,
+              "minimum": 1
+            },
+            "required": false
+          },
+          {
+            "in": "query",
+            "name": "per_page",
+            "schema": {
+              "type": "integer",
+              "default": 50,
+              "minimum": 1,
+              "maximum": 500
+            },
+            "required": false
+          }
+        ],
+        "responses": {
+          "422": {
+            "$ref": "#/components/responses/UNPROCESSABLE_CONTENT"
+          },
+          "200": {
+            "description": "OK",
+            "headers": {
+              "X-Total-Count": {
+                "description": "How many items there are on all pages together.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ZoneSummary"
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "summary": "List the zones you can see",
+        "tags": [
+          "Zones"
+        ]
+      },
+      "post": {
+        "responses": {
+          "422": {
+            "$ref": "#/components/responses/UNPROCESSABLE_CONTENT"
+          },
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ZoneCreated"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ZoneCreate"
+              }
+            }
+          }
+        },
+        "summary": "Create a zone (operator)",
+        "tags": [
+          "Zones"
+        ]
+      }
+    },
+    "/api/v1/zones/{zone}": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Zone"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "summary": "One zone with all its record sets",
+        "tags": [
+          "Zones"
+        ]
+      },
+      "patch": {
+        "responses": {
+          "422": {
+            "$ref": "#/components/responses/UNPROCESSABLE_CONTENT"
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Messages"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ZoneUpdate"
+              }
+            }
+          }
+        },
+        "summary": "Change a zone's settings: kind, masters, nameservers, SOA, reverse zones",
+        "description": "Only the fields you send change; the rest keep their current values.",
+        "tags": [
+          "Zones"
+        ],
+        "parameters": [
+          {
+            "in": "header",
+            "name": "If-Match",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "The zone's ETag from GET; the change is refused with 412 if it moved on"
+          }
+        ]
+      },
+      "delete": {
+        "parameters": [
+          {
+            "in": "query",
+            "name": "confirm",
+            "description": "The zone's name again, so a wrong id cannot delete a zone",
+            "schema": {
+              "type": "string"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "422": {
+            "$ref": "#/components/responses/UNPROCESSABLE_CONTENT"
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Messages"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "summary": "Delete a zone and every record in it (operator)",
+        "description": "Pass the zone's name again as ``confirm``.",
+        "tags": [
+          "Zones"
+        ]
+      },
+      "parameters": [
+        {
+          "in": "path",
+          "name": "zone",
+          "required": true,
+          "schema": {
+            "type": "string"
+          },
+          "description": "Zone name, e.g. example.com (the trailing dot is optional)"
+        }
+      ]
+    },
+    "/api/v1/zones/{zone}/notify": {
+      "post": {
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Messages"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "summary": "Send NOTIFY to the zone's secondaries",
+        "tags": [
+          "Zones"
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "zone",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Zone name, e.g. example.com (the trailing dot is optional)"
+          }
+        ]
+      },
+      "parameters": [
+        {
+          "in": "path",
+          "name": "zone",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      ]
+    },
+    "/api/v1/zones/{zone}/retrieve": {
+      "post": {
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Messages"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "summary": "Transfer a slave zone from its master now",
+        "tags": [
+          "Zones"
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "zone",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Zone name, e.g. example.com (the trailing dot is optional)"
+          }
+        ]
+      },
+      "parameters": [
+        {
+          "in": "path",
+          "name": "zone",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      ]
+    },
+    "/api/v1/zones/{zone}/export": {
+      "get": {
+        "responses": {
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          },
+          "200": {
+            "description": "The zone file",
+            "content": {
+              "text/plain": {}
+            }
+          }
+        },
+        "summary": "The zone in BIND zone-file format",
+        "tags": [
+          "Zones"
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "zone",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Zone name, e.g. example.com (the trailing dot is optional)"
+          }
+        ]
+      },
+      "parameters": [
+        {
+          "in": "path",
+          "name": "zone",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      ]
+    },
+    "/api/v1/zones/{zone}/records": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/RRSet"
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "summary": "The zone's record sets, in zone-file order",
+        "description": "DNSSEC records PowerDNS maintains itself are left out.",
+        "tags": [
+          "Zones"
+        ]
+      },
+      "patch": {
+        "responses": {
+          "422": {
+            "$ref": "#/components/responses/UNPROCESSABLE_CONTENT"
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Messages"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RRSetPatch"
+              }
+            }
+          }
+        },
+        "summary": "Replace or delete record sets",
+        "description": "Each change is applied in order, with the same checks as the record\neditor. A change that fails stops the request; the ones before it\nstay applied, and the error says which one failed. Send ``If-Match``\nwith the zone's ETag to make sure nobody changed the zone in between.",
+        "tags": [
+          "Zones"
+        ],
+        "parameters": [
+          {
+            "in": "header",
+            "name": "If-Match",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "The zone's ETag from GET; the change is refused with 412 if it moved on"
+          }
+        ]
+      },
+      "parameters": [
+        {
+          "in": "path",
+          "name": "zone",
+          "required": true,
+          "schema": {
+            "type": "string"
+          },
+          "description": "Zone name, e.g. example.com (the trailing dot is optional)"
+        }
+      ]
+    },
+    "/api/v1/zones/{zone}/dnssec": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DnssecStatus"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "summary": "Whether the zone is signed, its keys and their DS records (operator)",
+        "tags": [
+          "Zones"
+        ]
+      },
+      "post": {
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DnssecStatus"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "summary": "Sign the zone, creating a key if it has none (operator)",
+        "tags": [
+          "Zones"
+        ]
+      },
+      "delete": {
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DnssecStatus"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "summary": "Stop signing the zone (operator)",
+        "tags": [
+          "Zones"
+        ]
+      },
+      "parameters": [
+        {
+          "in": "path",
+          "name": "zone",
+          "required": true,
+          "schema": {
+            "type": "string"
+          },
+          "description": "Zone name, e.g. example.com (the trailing dot is optional)"
+        }
+      ]
+    },
+    "/api/v1/forwarding": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Forwarding"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "summary": "Every forward zone and the global forwarders",
+        "description": "Brings the rules for this server's own zones up to date on the way.",
+        "tags": [
+          "Forwarding"
+        ]
+      }
+    },
+    "/api/v1/forwarding/global": {
+      "put": {
+        "responses": {
+          "422": {
+            "$ref": "#/components/responses/UNPROCESSABLE_CONTENT"
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Messages"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GlobalForwarders"
+              }
+            }
+          }
+        },
+        "summary": "Set the global forwarders; an empty list clears them",
+        "tags": [
+          "Forwarding"
+        ]
+      }
+    },
+    "/api/v1/forwarding/zones/{name}": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForwardZone"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "summary": "One forward zone",
+        "tags": [
+          "Forwarding"
+        ]
+      },
+      "put": {
+        "responses": {
+          "422": {
+            "$ref": "#/components/responses/UNPROCESSABLE_CONTENT"
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Messages"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ForwardZoneWrite"
+              }
+            }
+          }
+        },
+        "summary": "Create or replace a forward zone",
+        "tags": [
+          "Forwarding"
+        ]
+      },
+      "delete": {
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Messages"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "summary": "Delete a forward zone",
+        "tags": [
+          "Forwarding"
+        ]
+      },
+      "parameters": [
+        {
+          "in": "path",
+          "name": "name",
+          "required": true,
+          "schema": {
+            "type": "string"
+          },
+          "description": "The domain, e.g. corp.example"
+        }
+      ]
+    },
+    "/api/v1/forwarding/sync": {
+      "post": {
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Messages"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "summary": "Re-create the forwarding rules for this server's own zones",
+        "tags": [
+          "Forwarding"
+        ]
+      }
+    },
+    "/api/v1/traffic/stats": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrafficStats"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "summary": "Counters, servers, frontends and dynamic blocks, live from dnsdist",
+        "tags": [
+          "Traffic"
+        ]
+      }
+    },
+    "/api/v1/traffic/dynblocks": {
+      "post": {
+        "responses": {
+          "422": {
+            "$ref": "#/components/responses/UNPROCESSABLE_CONTENT"
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Messages"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Dynblock"
+              }
+            }
+          }
+        },
+        "summary": "Drop everything from a network for a while (admin)",
+        "tags": [
+          "Traffic"
+        ]
+      },
+      "delete": {
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Messages"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "summary": "Clear every dynamic block (admin)",
+        "tags": [
+          "Traffic"
+        ]
+      }
+    },
+    "/api/v1/traffic/pools": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Pool"
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "summary": "Every pool, the built-in recursor and auth pools first",
+        "tags": [
+          "Traffic"
+        ]
+      },
+      "post": {
+        "responses": {
+          "422": {
+            "$ref": "#/components/responses/UNPROCESSABLE_CONTENT"
+          },
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Messages"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Pool"
+              }
+            }
+          }
+        },
+        "summary": "Create a pool (admin)",
+        "tags": [
+          "Traffic"
+        ]
+      }
+    },
+    "/api/v1/traffic/pools/{name}": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Pool"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "summary": "One pool",
+        "tags": [
+          "Traffic"
+        ]
+      },
+      "put": {
+        "responses": {
+          "422": {
+            "$ref": "#/components/responses/UNPROCESSABLE_CONTENT"
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Messages"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PoolUpdate"
+              }
+            }
+          }
+        },
+        "summary": "Change a pool; send another name to rename it (admin)",
+        "tags": [
+          "Traffic"
+        ]
+      },
+      "delete": {
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Messages"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "summary": "Delete a pool and its backends (admin)",
+        "tags": [
+          "Traffic"
+        ]
+      },
+      "parameters": [
+        {
+          "in": "path",
+          "name": "name",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ]
+    },
+    "/api/v1/traffic/backends": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Backend"
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "summary": "Every extra server, by pool",
+        "tags": [
+          "Traffic"
+        ]
+      },
+      "post": {
+        "responses": {
+          "422": {
+            "$ref": "#/components/responses/UNPROCESSABLE_CONTENT"
+          },
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Messages"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Backend"
+              }
+            }
+          }
+        },
+        "summary": "Add a server to a pool (admin)",
+        "tags": [
+          "Traffic"
+        ]
+      }
+    },
+    "/api/v1/traffic/backends/{backend_id}": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Backend"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "summary": "One backend",
+        "tags": [
+          "Traffic"
+        ]
+      },
+      "put": {
+        "responses": {
+          "422": {
+            "$ref": "#/components/responses/UNPROCESSABLE_CONTENT"
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Messages"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Backend"
+              }
+            }
+          }
+        },
+        "summary": "Replace a backend's settings (admin)",
+        "tags": [
+          "Traffic"
+        ]
+      },
+      "delete": {
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Messages"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "summary": "Remove a backend (admin)",
+        "tags": [
+          "Traffic"
+        ]
+      },
+      "parameters": [
+        {
+          "in": "path",
+          "name": "backend_id",
+          "required": true,
+          "schema": {
+            "type": "integer"
+          },
+          "description": "The backend's id"
+        }
+      ]
+    },
+    "/api/v1/traffic/rules": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Rule"
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "summary": "Query rules, then response rules, each in the order dnsdist runs them",
+        "tags": [
+          "Traffic"
+        ]
+      },
+      "post": {
+        "responses": {
+          "422": {
+            "$ref": "#/components/responses/UNPROCESSABLE_CONTENT"
+          },
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Messages"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Rule"
+              }
+            }
+          }
+        },
+        "summary": "Add a rule at the end of its list (admin)",
+        "tags": [
+          "Traffic"
+        ]
+      }
+    },
+    "/api/v1/traffic/rules/{rule_id}": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Rule"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "summary": "One rule",
+        "tags": [
+          "Traffic"
+        ]
+      },
+      "put": {
+        "responses": {
+          "422": {
+            "$ref": "#/components/responses/UNPROCESSABLE_CONTENT"
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Messages"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Rule"
+              }
+            }
+          }
+        },
+        "summary": "Replace a rule (admin)",
+        "tags": [
+          "Traffic"
+        ]
+      },
+      "delete": {
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Messages"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "summary": "Delete a rule (admin)",
+        "tags": [
+          "Traffic"
+        ]
+      },
+      "parameters": [
+        {
+          "in": "path",
+          "name": "rule_id",
+          "required": true,
+          "schema": {
+            "type": "integer"
+          },
+          "description": "The rule's id"
+        }
+      ]
+    },
+    "/api/v1/traffic/rules/{rule_id}/move": {
+      "post": {
+        "responses": {
+          "422": {
+            "$ref": "#/components/responses/UNPROCESSABLE_CONTENT"
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Messages"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RuleMove"
+              }
+            }
+          }
+        },
+        "summary": "Move a rule one place up or down in its list (admin)",
+        "tags": [
+          "Traffic"
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "rule_id",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            },
+            "description": "The rule's id"
+          }
+        ]
+      },
+      "parameters": [
+        {
+          "in": "path",
+          "name": "rule_id",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      ]
+    },
+    "/api/v1/traffic/blocklists": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Blocklist"
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "summary": "Block and allow lists",
+        "tags": [
+          "Traffic"
+        ]
+      },
+      "post": {
+        "responses": {
+          "422": {
+            "$ref": "#/components/responses/UNPROCESSABLE_CONTENT"
+          },
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Messages"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Blocklist"
+              }
+            }
+          }
+        },
+        "summary": "Create a list and load it (admin)",
+        "tags": [
+          "Traffic"
+        ]
+      }
+    },
+    "/api/v1/traffic/blocklists/{item_id}": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Blocklist"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "summary": "One list",
+        "tags": [
+          "Traffic"
+        ]
+      },
+      "put": {
+        "responses": {
+          "422": {
+            "$ref": "#/components/responses/UNPROCESSABLE_CONTENT"
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Messages"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Blocklist"
+              }
+            }
+          }
+        },
+        "summary": "Replace a list and reload it (admin)",
+        "tags": [
+          "Traffic"
+        ]
+      },
+      "delete": {
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Messages"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "summary": "Delete a list (admin)",
+        "tags": [
+          "Traffic"
+        ]
+      },
+      "parameters": [
+        {
+          "in": "path",
+          "name": "item_id",
+          "required": true,
+          "schema": {
+            "type": "integer"
+          },
+          "description": "The list's id"
+        }
+      ]
+    },
+    "/api/v1/traffic/blocklists/{item_id}/refresh": {
+      "post": {
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Messages"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "summary": "Fetch or recompile a list now (admin)",
+        "tags": [
+          "Traffic"
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "item_id",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            },
+            "description": "The list's id"
+          }
+        ]
+      },
+      "parameters": [
+        {
+          "in": "path",
+          "name": "item_id",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      ]
+    },
+    "/api/v1/traffic/protection": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Protection"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "summary": "Rate limiting, hardening and EDNS Client Subnet settings",
+        "tags": [
+          "Traffic"
+        ]
+      },
+      "put": {
+        "responses": {
+          "422": {
+            "$ref": "#/components/responses/UNPROCESSABLE_CONTENT"
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Messages"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Protection"
+              }
+            }
+          }
+        },
+        "summary": "Replace the protection settings (admin)",
+        "tags": [
+          "Traffic"
+        ]
+      }
+    },
+    "/api/v1/traffic/logging": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Logging"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "summary": "Where dnstap and protobuf query logs go",
+        "tags": [
+          "Traffic"
+        ]
+      },
+      "put": {
+        "responses": {
+          "422": {
+            "$ref": "#/components/responses/UNPROCESSABLE_CONTENT"
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Messages"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Logging"
+              }
+            }
+          }
+        },
+        "summary": "Replace the logging settings (admin)",
+        "tags": [
+          "Traffic"
+        ]
+      }
+    },
+    "/api/v1/traffic/lua": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LuaCurrent"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "summary": "The custom Lua in effect and its latest revisions",
+        "tags": [
+          "Traffic"
+        ]
+      },
+      "put": {
+        "responses": {
+          "422": {
+            "$ref": "#/components/responses/UNPROCESSABLE_CONTENT"
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Messages"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Lua"
+              }
+            }
+          }
+        },
+        "summary": "Save and apply a new revision of the custom Lua (admin)",
+        "tags": [
+          "Traffic"
+        ]
+      }
+    },
+    "/api/v1/traffic/lua/revisions/{revision_id}/restore": {
+      "post": {
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Messages"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "summary": "Make an old revision current again (admin)",
+        "tags": [
+          "Traffic"
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "revision_id",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            },
+            "description": "The revision to bring back"
+          }
+        ]
+      },
+      "parameters": [
+        {
+          "in": "path",
+          "name": "revision_id",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      ]
+    },
+    "/api/v1/traffic/acme/renew": {
+      "post": {
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Messages"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "summary": "Ask for the ACME certificate to be renewed now (admin)",
+        "tags": [
+          "Traffic"
+        ]
+      }
+    },
+    "/api/v1/users": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/User"
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "summary": "Every account",
+        "tags": [
+          "Users"
+        ]
+      },
+      "post": {
+        "responses": {
+          "422": {
+            "$ref": "#/components/responses/UNPROCESSABLE_CONTENT"
+          },
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/User"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UserCreate"
+              }
+            }
+          }
+        },
+        "summary": "Create a local account",
+        "tags": [
+          "Users"
+        ]
+      }
+    },
+    "/api/v1/users/{user_id}": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/User"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "summary": "One account",
+        "tags": [
+          "Users"
+        ]
+      },
+      "put": {
+        "responses": {
+          "422": {
+            "$ref": "#/components/responses/UNPROCESSABLE_CONTENT"
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Messages"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UserUpdate"
+              }
+            }
+          }
+        },
+        "summary": "Change an account's role, status, name, e-mail or password",
+        "tags": [
+          "Users"
+        ]
+      },
+      "delete": {
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Messages"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "summary": "Delete an account",
+        "tags": [
+          "Users"
+        ]
+      },
+      "parameters": [
+        {
+          "in": "path",
+          "name": "user_id",
+          "required": true,
+          "schema": {
+            "type": "integer"
+          },
+          "description": "The user's id"
+        }
+      ]
+    },
+    "/api/v1/users/{user_id}/zones": {
+      "put": {
+        "responses": {
+          "422": {
+            "$ref": "#/components/responses/UNPROCESSABLE_CONTENT"
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Messages"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ZoneGrants"
+              }
+            }
+          }
+        },
+        "summary": "Replace the zones a user (role user) may edit",
+        "tags": [
+          "Users"
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "user_id",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            },
+            "description": "The user's id"
+          }
+        ]
+      },
+      "parameters": [
+        {
+          "in": "path",
+          "name": "user_id",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      ]
+    },
+    "/api/v1/audit": {
+      "get": {
+        "parameters": [
+          {
+            "in": "query",
+            "name": "page",
+            "schema": {
+              "type": "integer",
+              "default": 1,
+              "minimum": 1
+            },
+            "required": false
+          },
+          {
+            "in": "query",
+            "name": "per_page",
+            "schema": {
+              "type": "integer",
+              "default": 50,
+              "minimum": 1,
+              "maximum": 500
+            },
+            "required": false
+          },
+          {
+            "in": "query",
+            "name": "action",
+            "description": "Exact action, e.g. zone.create",
+            "schema": {
+              "type": "string",
+              "default": ""
+            },
+            "required": false
+          },
+          {
+            "in": "query",
+            "name": "actor",
+            "description": "Username",
+            "schema": {
+              "type": "string",
+              "default": ""
+            },
+            "required": false
+          }
+        ],
+        "responses": {
+          "422": {
+            "$ref": "#/components/responses/UNPROCESSABLE_CONTENT"
+          },
+          "200": {
+            "description": "OK",
+            "headers": {
+              "X-Total-Count": {
+                "description": "How many items there are on all pages together.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AuditEntry"
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "summary": "The audit trail, newest first",
+        "tags": [
+          "Audit"
+        ]
+      }
+    },
+    "/api/v1/tokens": {
+      "get": {
+        "parameters": [
+          {
+            "in": "query",
+            "name": "all",
+            "description": "Administrators: everyone's tokens",
+            "schema": {
+              "type": "boolean",
+              "default": false
+            },
+            "required": false
+          }
+        ],
+        "responses": {
+          "422": {
+            "$ref": "#/components/responses/UNPROCESSABLE_CONTENT"
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Token"
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "summary": "Your tokens, or everyone's with all=true (admin)",
+        "tags": [
+          "Tokens"
+        ]
+      },
+      "post": {
+        "responses": {
+          "422": {
+            "$ref": "#/components/responses/UNPROCESSABLE_CONTENT"
+          },
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TokenCreated"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TokenCreate"
+              }
+            }
+          }
+        },
+        "summary": "Create a token for yourself (needs a write token)",
+        "description": "The response is the only time the token's value is shown.",
+        "tags": [
+          "Tokens"
+        ]
+      }
+    },
+    "/api/v1/tokens/{token_id}": {
+      "delete": {
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Messages"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "summary": "Revoke a token: your own, or anyone's (admin)",
+        "tags": [
+          "Tokens"
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "token_id",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ]
+      },
+      "parameters": [
+        {
+          "in": "path",
+          "name": "token_id",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      ]
+    }
+  },
+  "tags": [
+    {
+      "name": "System",
+      "description": "Versions and health."
+    },
+    {
+      "name": "Zones",
+      "description": "Authoritative zones, their record sets and DNSSEC."
+    },
+    {
+      "name": "Forwarding",
+      "description": "Where the recursor sends queries for other domains."
+    },
+    {
+      "name": "Traffic",
+      "description": "dnsdist: load balancing, failover, filtering and rate limiting."
+    },
+    {
+      "name": "Users",
+      "description": "Accounts and their zone grants (admin)."
+    },
+    {
+      "name": "Audit",
+      "description": "Every change, newest first (admin)."
+    },
+    {
+      "name": "Tokens",
+      "description": "Personal API tokens. Everyone manages their own; administrators see all."
+    }
+  ],
+  "openapi": "3.1.0",
+  "components": {
+    "schemas": {
+      "Error": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "integer",
+            "description": "Error code"
+          },
+          "status": {
+            "type": "string",
+            "description": "Error name"
+          },
+          "message": {
+            "type": "string",
+            "description": "Error message"
+          },
+          "errors": {
+            "type": "object",
+            "description": "Errors",
+            "additionalProperties": {}
+          }
+        },
+        "additionalProperties": false
+      },
+      "PaginationMetadata": {
+        "type": "object",
+        "properties": {
+          "total": {
+            "type": "integer",
+            "description": "Total number of items."
+          },
+          "total_pages": {
+            "type": "integer",
+            "description": "Total number of pages."
+          },
+          "first_page": {
+            "type": "integer",
+            "description": "First available page number."
+          },
+          "last_page": {
+            "type": "integer",
+            "description": "Last available page number."
+          },
+          "page": {
+            "type": "integer",
+            "description": "Current page number."
+          },
+          "previous_page": {
+            "type": "integer",
+            "description": "Previous page number."
+          },
+          "next_page": {
+            "type": "integer",
+            "description": "Next page number."
+          }
+        },
+        "additionalProperties": false
+      },
+      "SystemInfo": {
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "string"
+          },
+          "api_version": {
+            "type": "string"
+          },
+          "database_mode": {
+            "type": "string",
+            "description": "internal or external"
+          },
+          "forwarding": {
+            "type": "boolean",
+            "description": "Whether the recursor is configured"
+          },
+          "traffic": {
+            "type": "boolean",
+            "description": "Whether dnsdist is managed"
+          },
+          "user": {
+            "type": "string",
+            "description": "The token's owner"
+          },
+          "role": {
+            "type": "string"
+          },
+          "scope": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "Health": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "description": "ok or degraded"
+          },
+          "database": {
+            "type": "boolean"
+          },
+          "powerdns": {
+            "type": "boolean"
+          },
+          "recursor": {
+            "type": "boolean",
+            "description": "Only present when configured"
+          }
+        },
+        "additionalProperties": false
+      },
+      "ZoneSummary": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "serial": {
+            "type": "integer"
+          },
+          "dnssec": {
+            "type": "boolean"
+          },
+          "account": {
+            "type": "string"
+          },
+          "masters": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "ZoneCreate": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "example": "example.com"
+          },
+          "kind": {
+            "type": "string",
+            "default": "Native",
+            "enum": [
+              "Native",
+              "Master",
+              "Slave"
+            ]
+          },
+          "nameservers": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "default": null,
+            "description": "Defaults to DEFAULT_NAMESERVERS",
+            "items": {
+              "type": "string"
+            }
+          },
+          "masters": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "default": null,
+            "items": {
+              "type": "string"
+            }
+          },
+          "dnssec": {
+            "type": "boolean",
+            "default": false
+          },
+          "reverse": {
+            "type": "boolean",
+            "default": false,
+            "description": "Also create reverse zones for networks"
+          },
+          "reverse_networks": {
+            "type": "array",
+            "example": [
+              "192.0.2.0/24"
+            ],
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "additionalProperties": false
+      },
+      "Message": {
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string"
+          },
+          "level": {
+            "type": "string",
+            "description": "success, info, warning or danger"
+          }
+        },
+        "additionalProperties": false
+      },
+      "ZoneCreated": {
+        "type": "object",
+        "properties": {
+          "messages": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Message"
+            }
+          },
+          "zone": {
+            "$ref": "#/components/schemas/ZoneSummary"
+          }
+        },
+        "additionalProperties": false
+      },
+      "Record": {
+        "type": "object",
+        "properties": {
+          "content": {
+            "type": "string"
+          },
+          "disabled": {
+            "type": "boolean",
+            "default": false
+          }
+        },
+        "required": [
+          "content"
+        ],
+        "additionalProperties": false
+      },
+      "Comment": {
+        "type": "object",
+        "properties": {
+          "content": {
+            "type": "string"
+          },
+          "account": {
+            "type": "string"
+          },
+          "modified_at": {
+            "type": "integer"
+          }
+        },
+        "additionalProperties": false
+      },
+      "RRSet": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          },
+          "ttl": {
+            "type": "integer"
+          },
+          "records": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Record"
+            }
+          },
+          "comments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Comment"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "Zone": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "serial": {
+            "type": "integer"
+          },
+          "dnssec": {
+            "type": "boolean"
+          },
+          "account": {
+            "type": "string"
+          },
+          "masters": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "rrsets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RRSet"
+            }
+          },
+          "reverse_zones": {
+            "type": "array",
+            "description": "Reverse zones paired with this zone",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "ZoneUpdate": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "Native",
+              "Master",
+              "Slave"
+            ]
+          },
+          "masters": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "nameservers": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "ns_ttl": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "soa_ttl": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "email": {
+            "type": "string",
+            "description": "SOA contact, e.g. hostmaster@example.com"
+          },
+          "mname": {
+            "type": "string",
+            "description": "SOA primary name server"
+          },
+          "refresh": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "retry": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "expire": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "minimum": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "reverse_zones": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "reverse_networks": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "Messages": {
+        "type": "object",
+        "properties": {
+          "messages": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Message"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "RRSetChange": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Relative to the zone (@ is the apex) or absolute"
+          },
+          "type": {
+            "type": "string",
+            "example": "A"
+          },
+          "changetype": {
+            "type": "string",
+            "enum": [
+              "REPLACE",
+              "DELETE"
+            ]
+          },
+          "ttl": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "default": null,
+            "minimum": 1
+          },
+          "records": {
+            "type": "array",
+            "example": [
+              "192.0.2.10"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
+          "disabled": {
+            "type": "boolean",
+            "default": false
+          },
+          "comment": {
+            "type": "string",
+            "default": ""
+          },
+          "reverse": {
+            "type": "boolean",
+            "default": false,
+            "description": "For A and AAAA: keep matching PTR records in the reverse zone"
+          }
+        },
+        "required": [
+          "changetype",
+          "name",
+          "type"
+        ],
+        "additionalProperties": false
+      },
+      "RRSetPatch": {
+        "type": "object",
+        "properties": {
+          "rrsets": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 500,
+            "items": {
+              "$ref": "#/components/schemas/RRSetChange"
+            }
+          }
+        },
+        "required": [
+          "rrsets"
+        ],
+        "additionalProperties": false
+      },
+      "DnssecKey": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "keytype": {
+            "type": "string"
+          },
+          "active": {
+            "type": "boolean"
+          },
+          "published": {
+            "type": "boolean"
+          },
+          "algorithm": {
+            "type": "string"
+          },
+          "bits": {
+            "type": "integer"
+          },
+          "dnskey": {
+            "type": "string"
+          },
+          "ds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "DnssecStatus": {
+        "type": "object",
+        "properties": {
+          "zone": {
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "keys": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DnssecKey"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "ForwardZone": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "servers": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "recursion_desired": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false
+      },
+      "Forwarding": {
+        "type": "object",
+        "properties": {
+          "zones": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ForwardZone"
+            }
+          },
+          "global_forwarders": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "local_target": {
+            "type": "string",
+            "description": "Where zones of this server are forwarded to"
+          }
+        },
+        "additionalProperties": false
+      },
+      "GlobalForwarders": {
+        "type": "object",
+        "properties": {
+          "servers": {
+            "type": "array",
+            "example": [
+              "9.9.9.9"
+            ],
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "servers"
+        ],
+        "additionalProperties": false
+      },
+      "ForwardZoneWrite": {
+        "type": "object",
+        "properties": {
+          "servers": {
+            "type": "array",
+            "minItems": 1,
+            "example": [
+              "10.0.0.53"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
+          "recursion_desired": {
+            "type": "boolean",
+            "default": false
+          }
+        },
+        "required": [
+          "servers"
+        ],
+        "additionalProperties": false
+      },
+      "TrafficStats": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "string"
+          },
+          "stats": {
+            "type": "object",
+            "additionalProperties": {}
+          },
+          "cache_rate": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "servers": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": {}
+            }
+          },
+          "frontends": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": {}
+            }
+          },
+          "dynblocks": {
+            "type": "object",
+            "additionalProperties": {}
+          }
+        },
+        "additionalProperties": false
+      },
+      "Dynblock": {
+        "type": "object",
+        "properties": {
+          "network": {
+            "type": "string",
+            "example": "198.51.100.0/24"
+          },
+          "seconds": {
+            "type": "integer",
+            "default": 3600,
+            "minimum": 1,
+            "maximum": 604800
+          }
+        },
+        "required": [
+          "network"
+        ],
+        "additionalProperties": false
+      },
+      "Pool": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string",
+            "default": ""
+          },
+          "policy": {
+            "type": "string",
+            "default": "leastOutstanding",
+            "enum": [
+              "leastOutstanding",
+              "firstAvailable",
+              "wrandom",
+              "whashed",
+              "chashed",
+              "roundrobin"
+            ]
+          },
+          "cache_size": {
+            "type": "integer",
+            "default": 0,
+            "minimum": 0
+          },
+          "cache_max_ttl": {
+            "type": "integer",
+            "default": 86400,
+            "minimum": 1
+          },
+          "cache_min_ttl": {
+            "type": "integer",
+            "default": 0,
+            "minimum": 0
+          },
+          "failover_pool": {
+            "type": "string",
+            "default": ""
+          },
+          "builtin": {
+            "type": "boolean",
+            "readOnly": true
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "additionalProperties": false
+      },
+      "PoolUpdate": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Give a new name to rename the pool"
+          },
+          "description": {
+            "type": "string",
+            "default": ""
+          },
+          "policy": {
+            "type": "string",
+            "default": "leastOutstanding",
+            "enum": [
+              "leastOutstanding",
+              "firstAvailable",
+              "wrandom",
+              "whashed",
+              "chashed",
+              "roundrobin"
+            ]
+          },
+          "cache_size": {
+            "type": "integer",
+            "default": 0,
+            "minimum": 0
+          },
+          "cache_max_ttl": {
+            "type": "integer",
+            "default": 86400,
+            "minimum": 1
+          },
+          "cache_min_ttl": {
+            "type": "integer",
+            "default": 0,
+            "minimum": 0
+          },
+          "failover_pool": {
+            "type": "string",
+            "default": ""
+          },
+          "builtin": {
+            "type": "boolean",
+            "readOnly": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "Backend": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "readOnly": true
+          },
+          "pool": {
+            "type": "string"
+          },
+          "address": {
+            "type": "string",
+            "example": "192.0.2.53:53"
+          },
+          "name": {
+            "type": "string",
+            "default": ""
+          },
+          "enabled": {
+            "type": "boolean",
+            "default": true
+          },
+          "weight": {
+            "type": "integer",
+            "default": 1,
+            "minimum": 1
+          },
+          "order": {
+            "type": "integer",
+            "default": 1,
+            "minimum": 1
+          },
+          "transport": {
+            "type": "string",
+            "default": "plain",
+            "enum": [
+              "plain",
+              "dot",
+              "doh"
+            ]
+          },
+          "tls_subject": {
+            "type": "string",
+            "default": ""
+          },
+          "doh_path": {
+            "type": "string",
+            "default": "/dns-query"
+          },
+          "tls_verify": {
+            "type": "boolean",
+            "default": true
+          },
+          "health_mode": {
+            "type": "string",
+            "default": "auto",
+            "enum": [
+              "auto",
+              "lazy",
+              "up",
+              "down"
+            ]
+          },
+          "check_name": {
+            "type": "string",
+            "default": ""
+          },
+          "check_interval": {
+            "type": "integer",
+            "default": 1,
+            "minimum": 1
+          },
+          "max_in_flight": {
+            "type": "integer",
+            "default": 0,
+            "minimum": 0
+          },
+          "use_client_subnet": {
+            "type": "boolean",
+            "default": false
+          }
+        },
+        "required": [
+          "address",
+          "pool"
+        ],
+        "additionalProperties": false
+      },
+      "RuleMatch": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "client",
+              "doh_path",
+              "edns_option",
+              "max_qps",
+              "no_rd",
+              "not_client",
+              "opcode",
+              "payload_over",
+              "pool_down",
+              "probability",
+              "qname",
+              "qname_suffix",
+              "qtype",
+              "rcode",
+              "rd",
+              "regex",
+              "tag",
+              "tcp",
+              "udp"
+            ]
+          },
+          "value": {
+            "type": "string",
+            "default": ""
+          }
+        },
+        "required": [
+          "type"
+        ],
+        "additionalProperties": false
+      },
+      "Rule": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "readOnly": true
+          },
+          "direction": {
+            "type": "string",
+            "default": "query",
+            "enum": [
+              "query",
+              "response"
+            ]
+          },
+          "position": {
+            "type": "integer",
+            "readOnly": true
+          },
+          "enabled": {
+            "type": "boolean",
+            "default": true
+          },
+          "description": {
+            "type": "string",
+            "default": ""
+          },
+          "matches": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RuleMatch"
+            }
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "allow",
+              "clear_types",
+              "delay",
+              "drop",
+              "ecs",
+              "log",
+              "max_ttl",
+              "min_ttl",
+              "no_cache",
+              "no_recurse",
+              "nxdomain",
+              "pool",
+              "refused",
+              "servfail",
+              "spoof",
+              "spoof_cname",
+              "tag",
+              "tee",
+              "truncate"
+            ]
+          },
+          "action_value": {
+            "type": "string",
+            "default": ""
+          }
+        },
+        "required": [
+          "action",
+          "matches"
+        ],
+        "additionalProperties": false
+      },
+      "RuleMove": {
+        "type": "object",
+        "properties": {
+          "direction": {
+            "type": "string",
+            "enum": [
+              "up",
+              "down"
+            ]
+          }
+        },
+        "required": [
+          "direction"
+        ],
+        "additionalProperties": false
+      },
+      "Blocklist": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "readOnly": true
+          },
+          "name": {
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean",
+            "default": true
+          },
+          "kind": {
+            "type": "string",
+            "default": "block",
+            "enum": [
+              "block",
+              "allow"
+            ]
+          },
+          "source": {
+            "type": "string",
+            "default": "inline",
+            "enum": [
+              "inline",
+              "url"
+            ]
+          },
+          "url": {
+            "type": "string",
+            "default": ""
+          },
+          "entries": {
+            "type": "string",
+            "default": "",
+            "description": "Inline names, one per line"
+          },
+          "list_format": {
+            "type": "string",
+            "default": "domains",
+            "enum": [
+              "domains",
+              "hosts",
+              "adblock"
+            ]
+          },
+          "action": {
+            "type": "string",
+            "default": "nxdomain",
+            "enum": [
+              "nxdomain",
+              "refused",
+              "drop",
+              "spoof"
+            ]
+          },
+          "action_value": {
+            "type": "string",
+            "default": ""
+          },
+          "refresh_hours": {
+            "type": "integer",
+            "default": 24,
+            "minimum": 1
+          },
+          "entry_count": {
+            "type": "integer",
+            "readOnly": true
+          },
+          "last_fetched_at": {
+            "type": "string",
+            "format": "date-time",
+            "readOnly": true
+          },
+          "last_error": {
+            "type": "string",
+            "readOnly": true
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "additionalProperties": false
+      },
+      "Protection": {
+        "type": "object",
+        "properties": {
+          "dyn_enabled": {
+            "type": "boolean"
+          },
+          "limits": {
+            "type": "object",
+            "additionalProperties": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "minimum": 0
+            }
+          },
+          "dyn_action": {
+            "type": "string",
+            "default": "drop",
+            "enum": [
+              "drop",
+              "refused",
+              "truncate",
+              "nxdomain"
+            ]
+          },
+          "exclude": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "truncate_any_udp": {
+            "type": "boolean",
+            "default": false
+          },
+          "refuse_unknown_opcodes": {
+            "type": "boolean",
+            "default": false
+          },
+          "ecs_v4": {
+            "type": "integer",
+            "default": 24,
+            "minimum": 0,
+            "maximum": 32
+          },
+          "ecs_v6": {
+            "type": "integer",
+            "default": 56,
+            "minimum": 0,
+            "maximum": 128
+          }
+        },
+        "required": [
+          "dyn_enabled"
+        ],
+        "additionalProperties": false
+      },
+      "Logging": {
+        "type": "object",
+        "properties": {
+          "dnstap": {
+            "type": "string",
+            "default": "",
+            "description": "host:port, empty for off"
+          },
+          "protobuf": {
+            "type": "string",
+            "default": "",
+            "description": "host:port, empty for off"
+          },
+          "sample": {
+            "type": "integer",
+            "default": 100,
+            "minimum": 1,
+            "maximum": 100
+          },
+          "responses": {
+            "type": "boolean",
+            "default": false
+          },
+          "identity": {
+            "type": "string",
+            "default": "powerdns"
+          }
+        },
+        "additionalProperties": false
+      },
+      "LuaRevision": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "author": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "additionalProperties": false
+      },
+      "LuaCurrent": {
+        "type": "object",
+        "properties": {
+          "content": {
+            "type": "string"
+          },
+          "revisions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LuaRevision"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "Lua": {
+        "type": "object",
+        "properties": {
+          "content": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string",
+            "default": ""
+          }
+        },
+        "required": [
+          "content"
+        ],
+        "additionalProperties": false
+      },
+      "User": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "readOnly": true
+          },
+          "username": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string",
+            "default": ""
+          },
+          "display_name": {
+            "type": "string",
+            "default": ""
+          },
+          "role": {
+            "type": "string",
+            "default": "user",
+            "enum": [
+              "admin",
+              "operator",
+              "user"
+            ]
+          },
+          "auth_source": {
+            "type": "string",
+            "readOnly": true
+          },
+          "is_active": {
+            "type": "boolean",
+            "default": true
+          },
+          "role_locked": {
+            "type": "boolean",
+            "readOnly": true
+          },
+          "granted_zones": {
+            "type": "array",
+            "readOnly": true,
+            "items": {
+              "type": "string"
+            }
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "readOnly": true
+          },
+          "last_login_at": {
+            "type": "string",
+            "format": "date-time",
+            "readOnly": true
+          }
+        },
+        "required": [
+          "username"
+        ],
+        "additionalProperties": false
+      },
+      "UserCreate": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "readOnly": true
+          },
+          "username": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string",
+            "default": ""
+          },
+          "display_name": {
+            "type": "string",
+            "default": ""
+          },
+          "role": {
+            "type": "string",
+            "default": "user",
+            "enum": [
+              "admin",
+              "operator",
+              "user"
+            ]
+          },
+          "auth_source": {
+            "type": "string",
+            "readOnly": true
+          },
+          "is_active": {
+            "type": "boolean",
+            "default": true
+          },
+          "role_locked": {
+            "type": "boolean",
+            "readOnly": true
+          },
+          "granted_zones": {
+            "type": "array",
+            "readOnly": true,
+            "items": {
+              "type": "string"
+            }
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "readOnly": true
+          },
+          "last_login_at": {
+            "type": "string",
+            "format": "date-time",
+            "readOnly": true
+          },
+          "password": {
+            "type": "string",
+            "writeOnly": true
+          }
+        },
+        "required": [
+          "password",
+          "username"
+        ],
+        "additionalProperties": false
+      },
+      "UserUpdate": {
+        "type": "object",
+        "properties": {
+          "role": {
+            "type": "string",
+            "enum": [
+              "admin",
+              "operator",
+              "user"
+            ]
+          },
+          "is_active": {
+            "type": "boolean"
+          },
+          "role_from_directory": {
+            "type": "boolean",
+            "default": false,
+            "description": "Directory users: let the next sign-in set the role again"
+          },
+          "display_name": {
+            "type": "string",
+            "default": ""
+          },
+          "email": {
+            "type": "string",
+            "default": ""
+          },
+          "new_password": {
+            "type": "string",
+            "default": "",
+            "writeOnly": true
+          }
+        },
+        "required": [
+          "is_active"
+        ],
+        "additionalProperties": false
+      },
+      "ZoneGrants": {
+        "type": "object",
+        "properties": {
+          "zones": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "zones"
+        ],
+        "additionalProperties": false
+      },
+      "AuditEntry": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "actor_name": {
+            "type": "string"
+          },
+          "action": {
+            "type": "string"
+          },
+          "target": {
+            "type": "string"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "remote_addr": {
+            "type": "string"
+          },
+          "success": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false
+      },
+      "Token": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "prefix": {
+            "type": "string",
+            "description": "The first characters, to tell tokens apart"
+          },
+          "scope": {
+            "type": "string"
+          },
+          "owner": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "expires_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "last_used_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "last_used_ip": {
+            "type": "string"
+          },
+          "revoked_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "active": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false
+      },
+      "TokenCreate": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "scope": {
+            "type": "string",
+            "default": "read",
+            "enum": [
+              "read",
+              "write"
+            ]
+          },
+          "days": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "default": null,
+            "minimum": 0,
+            "description": "Lifetime; empty or 0 means the longest allowed"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "additionalProperties": false
+      },
+      "TokenCreated": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "prefix": {
+            "type": "string",
+            "description": "The first characters, to tell tokens apart"
+          },
+          "scope": {
+            "type": "string"
+          },
+          "owner": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "expires_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "last_used_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "last_used_ip": {
+            "type": "string"
+          },
+          "revoked_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "active": {
+            "type": "boolean"
+          },
+          "token": {
+            "type": "string",
+            "description": "The token. It is shown only this once."
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "responses": {
+      "DEFAULT_ERROR": {
+        "description": "Default error response",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "UNPROCESSABLE_CONTENT": {
+        "description": "Unprocessable Content",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      }
+    },
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "A personal API token, pda_\u2026"
+      }
+    }
+  }
+}

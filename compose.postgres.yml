@@ -1,0 +1,47 @@
+# PostgreSQL as a container of its own, next to the app, instead of embedded
+# in it: for when you want to upgrade, back up or tune the database
+# independently. Uses the stock multi-architecture postgres image.
+#
+#   docker compose -f compose.yml -f compose.postgres.yml up -d
+#
+# Needs POSTGRES_PASSWORD in .env: the superuser password of the new cluster.
+# The app uses it only to create the database and its two unprivileged roles
+# (whose passwords it generates), then connects as those roles.
+
+services:
+  postgres:
+    image: docker.io/library/postgres:${POSTGRES_IMAGE_TAG:-19}
+    container_name: nomina-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+    volumes:
+      # PostgreSQL 18+ keeps the cluster one level down and declares the
+      # parent as the volume, so pg_upgrade can see old and new side by side.
+      - postgres-external:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 20s
+
+  app:
+    environment:
+      DB_MODE: external
+      DB_HOST: postgres
+      DB_PORT: "5432"
+      # The compose network is private to this stack.
+      DB_SSLMODE: disable
+      DB_ADMIN_USER: postgres
+      DB_ADMIN_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+    volumes: !override
+      - app-data:/var/lib/powerdns
+      - recursor-api:/var/lib/powerdns-recursor/api
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+volumes:
+  postgres-external:

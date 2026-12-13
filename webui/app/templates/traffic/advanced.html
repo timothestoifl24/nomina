@@ -1,0 +1,31 @@
+{% extends "traffic/_layout.html" %}
+{% from "traffic/_macros.html" import post_button, readonly_note with context %}
+{% block title %}Advanced · {{ site_name }}{% endblock %}
+{% block traffic %}
+  {{ readonly_note() }}
+  <div class="row row-cards">
+    <div class="col-lg-7">
+      <form method="post" class="card"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <div class="card-header"><div><h3 class="card-title"><i class="fa-solid fa-code me-2"></i>Custom Lua</h3>
+          <p class="card-subtitle">Anything dnsdist can do that the other pages do not cover. Appended to the managed configuration, validated by dnsdist before it is applied, and kept as a revision you can roll back to.</p></div></div>
+        <div class="card-body">
+          <textarea class="form-control font-monospace" name="content" rows="16" spellcheck="false" {{ 'readonly' if not current_user.is_admin }}
+                    placeholder="-- e.g.&#10;addAction(QNameRule('internal.example.'), PoolAction('recursor'))">{{ current }}</textarea>
+          {% if current_user.is_admin %}<input class="form-control mt-2" name="note" placeholder="What changed">{% endif %}
+        </div>
+        {% if current_user.is_admin %}<div class="card-footer"><button class="btn btn-primary"><i class="fa-solid fa-floppy-disk me-1"></i>Validate and apply</button></div>{% endif %}
+      </form>
+    </div>
+    <div class="col-lg-5">
+      <div class="card mb-3"><div class="card-header"><h3 class="card-title"><i class="fa-solid fa-clock-rotate-left me-2"></i>Revisions</h3></div>
+        {% if revisions %}<div class="list-group list-group-flush">{% for r in revisions %}
+          <div class="list-group-item d-flex align-items-center">
+            <div class="flex-fill"><div>{{ r.note or ('revision ' ~ r.id) }}</div><div class="small text-secondary">{{ r.author }} · {{ r.created_at | datetime }}</div></div>
+            {% if current_user.is_admin and not loop.first %}{{ post_button(url_for('traffic.restore_lua', revision_id=r.id), 'Restore', 'fa-solid fa-rotate-left', 'btn-ghost-secondary', 'Restore this revision?') }}{% endif %}
+          </div>{% endfor %}</div>
+        {% else %}<div class="card-body text-secondary">No custom Lua yet.</div>{% endif %}</div>
+    </div>
+  </div>
+  <div class="card mt-3"><div class="card-header"><h3 class="card-title"><i class="fa-solid fa-file-code me-2"></i>Generated configuration (managed.lua)</h3></div>
+    <div class="card-body"><pre class="small mb-0" style="max-height: 30rem; overflow: auto;">{{ managed }}</pre></div></div>
+{% endblock %}

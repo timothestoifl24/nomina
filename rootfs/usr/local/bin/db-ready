@@ -1,0 +1,23 @@
+#!/bin/bash
+# Waits until the database -- embedded or external -- accepts connections, so
+# that db-bootstrap, PowerDNS and the panel never start against a server that
+# is still coming up. Gives up after DB_WAIT_SECONDS (default 120).
+set -euo pipefail
+export DB_LOG_TAG=db-ready
+# shellcheck source=/dev/null
+. /usr/local/bin/db-env
+
+max="${DB_WAIT_SECONDS:-120}"
+waited=0
+until pg_isready -q -h "$DB_HOST" -p "$DB_PORT" -t 2; do
+  if [ "$waited" -ge "$max" ]; then
+    if [ "$DB_MODE" = internal ]; then
+      db_die "the embedded PostgreSQL did not accept connections within ${max}s; its own log lines above say why"
+    fi
+    db_die "DB_MODE=external: ${DB_HOST}:${DB_PORT} did not accept connections within ${max}s. Check DB_HOST/DB_PORT, the network between the containers, and that the server listens on that address."
+  fi
+  [ $((waited % 10)) -eq 0 ] && db_log "waiting for ${DB_MODE} PostgreSQL at ${DB_HOST}:${DB_PORT} (${waited}s)"
+  sleep 1
+  waited=$((waited + 1))
+done
+db_log "${DB_MODE} PostgreSQL at ${DB_HOST}:${DB_PORT} is accepting connections"

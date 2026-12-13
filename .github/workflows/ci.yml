@@ -1,0 +1,683 @@
+name: CI
+
+# A change that touches only the docs site or Markdown files skips the tests
+# and the image build; docs.yml builds and deploys those on its own.
+on:
+  push:
+    branches: [main, develop, 'claude/**']
+    paths: &code-paths
+      - '**'
+      - '!docs/**'
+      - '!**/*.md'
+      # The tests check this generated file against the API code, so a change
+      # to it alone must still run them.
+      - 'docs/public/openapi.json'
+  pull_request:
+    branches: [main, develop]
+    paths: *code-paths
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+# Least privilege for every job. Without this the GITHUB_TOKEN gets whatever
+# the repository default is, which for older repositories is read/write on
+# everything -- so a compromised action or dependency could push commits or
+# publish anything. Images go to Docker Hub with the DOCKERHUB_* secrets,
+# which the publish job passes to the reusable workflow.
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Unit tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          # Must match the Dockerfile's PYTHON_IMAGE. Testing on a different interpreter
+          # than the image ships means the suite has never run on what
+          # production actually executes.
+          python-version: '3.14'
+          cache: pip
+          cache-dependency-path: webui/requirements.txt
+
+      - name: Install dependencies
+        working-directory: webui
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+          pip install pytest pytest-cov ruff openapi-spec-validator
+
+      - name: Lint
+        working-directory: webui
+        run: ruff check app tests
+
+      - name: Check formatting
+        working-directory: webui
+        run: ruff format --check app tests
+
+      - name: Run tests
+        working-directory: webui
+        run: pytest --cov=app --cov-report=term-missing
+
+      - name: OpenAPI document is up to date
+        # docs/public/openapi.json is what the docs site's API reference
+        # shows. It is generated from the code; a change to the API that is
+        # not regenerated fails here.
+        working-directory: webui
+        env:
+          DATABASE_URL: sqlite://
+          SECRET_KEY: ci-only-not-a-secret-ci-only-not-a-secret-xx
+          PDNS_API_KEY: ci-only-not-a-key
+          PDNS_API_URL: http://pdns:8081
+        run: |
+          set -euo pipefail
+          python -m app.cli openapi > /tmp/openapi.json
+          if ! diff -u ../docs/public/openapi.json /tmp/openapi.json; then
+            echo "::error file=docs/public/openapi.json::out of date; regenerate it with:"
+            echo "  cd webui && python -m app.cli openapi > ../docs/public/openapi.json"
+            exit 1
+          fi
+
+  shellcheck:
+    name: Shell scripts
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: ShellCheck
+        run: |
+          set -euo pipefail
+          sudo apt-get update && sudo apt-get install -y shellcheck
+          # Discovered rather than listed: a hardcoded list silently goes stale
+          # when a script is renamed, and fails the build when one is removed.
+          mapfile -t scripts < <(git ls-files '*.sh' 'rootfs/usr/local/bin/*' 'rootfs/etc/s6-overlay/s6-rc.d/*/run')
+          if [ "${#scripts[@]}" -eq 0 ]; then
+            echo "no shell scripts found -- the glob is wrong" >&2
+            exit 1
+          fi
+          printf 'checking %s\n' "${scripts[@]}"
+          shellcheck "${scripts[@]}"
+
+  smoke:
+    name: End-to-end compose smoke test (${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      # Run both architectures to completion. When one fails and the other
+      # passes, that difference is the finding.
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-latest
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    env:
+      # The real compose.yml, built from this checkout, plus the CI overrides.
+      COMPOSE_FILE: compose.yml:compose.build.yml:compose.encrypted-dns.yml:compose.ci.yml
+      SETUP_TOKEN: ci-setup-token-0123456789
+      ADMIN_PASSWORD: ci-admin-s3cret-4242
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Ports only -- no secrets, no .env otherwise
+        run: |
+          set -euo pipefail
+          # The point of 2.0: nothing is prepared before the first start. The
+          # only settings here move DNS off :53, which systemd-resolved holds
+          # on GitHub runners. The container still serves on 53 internally.
+          {
+            echo 'DNS_BIND_ADDRESS=127.0.0.1'
+            echo 'DNS_PORT=5353'
+            echo 'AUTH_DNS_BIND_ADDRESS=127.0.0.1'
+            echo 'AUTH_DNS_PORT=5300'
+            # Every encrypted transport on, on unprivileged host ports.
+            echo 'ENCRYPTED_DNS_BIND_ADDRESS=127.0.0.1'
+            echo 'DOT_PORT=8853'
+            echo 'DOQ_PORT=8853'
+            echo 'DOH_PORT=8443'
+            echo 'DOH3_PORT=8443'
+            echo 'DNSCRYPT_PORT=18443'
+            echo 'DNSDIST_TLS_HOSTNAME=dns.smoke.test'
+            # An admin API token, created when the wizard makes the admin;
+            # the zones below are created through the REST API with it.
+            echo "pda_$(openssl rand -hex 24)" > /tmp/api.token
+            echo "API_BOOTSTRAP_TOKEN=$(cat /tmp/api.token)"
+          } > .env
+          test ! -e secrets
+
+      - name: Build images
+        run: docker compose build
+
+      - name: Start the stack
+        run: |
+          set -euo pipefail
+          if ! docker compose up -d; then
+            echo "::error::docker compose up failed"
+            docker compose ps -a
+            docker compose logs --tail 100
+            exit 1
+          fi
+
+      - name: Wait for the container to report healthy
+        run: |
+          set -euo pipefail
+          for attempt in $(seq 1 60); do
+            unhealthy=""
+            for service in app; do
+              id=$(docker compose ps -q "$service")
+              if [ -z "$id" ]; then unhealthy="$unhealthy $service(missing)"; continue; fi
+              state=$(docker inspect -f '{{if .State.Health}}{{.State.Health.Status}}{{else}}{{.State.Status}}{{end}}' "$id")
+              [ "$state" = "healthy" ] || unhealthy="$unhealthy $service($state)"
+            done
+            if [ -z "$unhealthy" ]; then echo "all services are healthy"; exit 0; fi
+            echo "waiting for:$unhealthy"
+            sleep 5
+          done
+          echo "services did not become healthy in time" >&2
+          docker compose ps
+          docker compose logs --tail 100
+          exit 1
+
+      - name: Secrets were generated, and there is no superuser password at all
+        run: |
+          set -euo pipefail
+          docker compose exec -T app ls -l /var/lib/powerdns/secrets
+          for f in pdns_api_key recursor_api_key webui_secret_key dnsdist_api_key dnsdist_console_key metrics_token \
+                   pdns_db_password webui_db_password; do
+            docker compose exec -T app test -s "/var/lib/powerdns/secrets/$f"
+          done
+          # The embedded server is administered over its socket as the postgres
+          # OS user (peer); a superuser password would only be something to leak.
+          if docker compose exec -T app sh -c 'ls /var/lib/powerdns/secrets | grep -qi superuser'; then
+            echo "::error::a superuser password file exists"
+            exit 1
+          fi
+          # The panel's OS user reads its own role password, and only through
+          # the group: the files are not world-readable.
+          docker compose exec -T app stat -c '%a %U:%G %n' /var/lib/powerdns/secrets/webui_db_password \
+            | tee /dev/stderr | grep -q '^640 root:webui '
+          # PowerDNS's role password is root's alone: the panel must not be
+          # able to write PowerDNS's tables directly.
+          docker compose exec -T app stat -c '%a %U:%G %n' /var/lib/powerdns/secrets/pdns_db_password \
+            | tee /dev/stderr | grep -q '^640 root:root '
+          if docker compose exec -T app s6-setuidgid webui cat /var/lib/powerdns/secrets/pdns_db_password >/dev/null 2>&1; then
+            echo "::error::the panel's user can read pdns_db_password"
+            exit 1
+          fi
+          # The setup token is printed for the operator.
+          # To a file first: `grep -q` stops reading at the first match, and
+          # under pipefail the broken pipe fails `compose logs` (exit 255).
+          docker compose logs app > /tmp/app.log 2>&1
+          grep -q "setup token" /tmp/app.log
+
+      - name: The embedded database is PostgreSQL 19, on loopback only
+        run: |
+          set -euo pipefail
+          version=$(docker compose exec -T app db-psql -tAc 'SHOW server_version_num')
+          echo "server_version_num: $version"
+          [ "${version:0:2}" = 19 ] || { echo "::error::expected PostgreSQL 19, got $version"; exit 1; }
+          listen=$(docker compose exec -T app db-psql -tAc 'SHOW listen_addresses')
+          echo "listen_addresses: $listen"
+          [ "$listen" = 127.0.0.1 ] || { echo "::error::PostgreSQL listens on $listen"; exit 1; }
+          # Nothing answers on 5432 from outside the container.
+          ip=$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$(docker compose ps -q app)")
+          if timeout 3 bash -c "</dev/tcp/$ip/5432" 2>/dev/null; then
+            echo "::error::PostgreSQL is reachable on $ip:5432"
+            exit 1
+          fi
+          # A second bootstrap changes nothing and fails on nothing.
+          docker compose exec -T app db-bootstrap
+
+      - name: PowerDNS loaded the gpgsql schema
+        run: |
+          set -euo pipefail
+          # An empty list is the correct answer; an error means the schema or
+          # the database credentials are wrong.
+          docker compose exec -T app db-psql -c '\dt' | tee /tmp/tables.txt
+          for table in domains records cryptokeys domainmetadata tsigkeys comments supermasters; do
+            grep -q " $table " /tmp/tables.txt || { echo "missing table: $table" >&2; exit 1; }
+          done
+
+      - name: The admin panel's schema is separate from PowerDNS's
+        run: |
+          set -euo pipefail
+          docker compose exec -T app db-psql -c \
+            "SELECT tablename FROM pg_tables WHERE schemaname='pdnsadmin' ORDER BY 1" \
+            | tee /tmp/admin_tables.txt
+          for table in users zone_access audit_log app_settings; do
+            grep -q "$table" /tmp/admin_tables.txt || { echo "missing table: $table" >&2; exit 1; }
+          done
+
+      - name: Neither application role is a superuser
+        run: |
+          set -euo pipefail
+          for role in pdns pdnsadmin; do
+            super=$(docker compose exec -T app db-psql -tAc \
+              "SELECT rolsuper OR rolcreaterole OR rolcreatedb FROM pg_roles WHERE rolname='$role'")
+            echo "$role privileged: $super"
+            [ "$super" = "f" ] || { echo "$role must not be superuser/createrole/createdb" >&2; exit 1; }
+          done
+          owner=$(docker compose exec -T app db-psql -tAc \
+            "SELECT tableowner FROM pg_tables WHERE schemaname='public' AND tablename='records'")
+          echo "records owner: $owner"
+          [ "$owner" = "pdns" ] || { echo "records should be owned by pdns, got $owner" >&2; exit 1; }
+
+      - name: Each role is denied the other's tables
+        run: |
+          set -euo pipefail
+          if docker compose exec -T app db-psql --as pdnsadmin -tAc \
+               'SELECT count(*) FROM public.domains' 2>/tmp/denied_a.txt; then
+            echo "pdnsadmin could read the PowerDNS tables" >&2; exit 1
+          fi
+          grep -qi "permission denied" /tmp/denied_a.txt \
+            || { echo "expected a permission error, got:" >&2; cat /tmp/denied_a.txt >&2; exit 1; }
+          if docker compose exec -T app db-psql --as pdns -tAc \
+               'SELECT count(*) FROM pdnsadmin.users' 2>/tmp/denied_b.txt; then
+            echo "pdns could read the admin panel's tables" >&2; exit 1
+          fi
+          grep -qi "permission denied" /tmp/denied_b.txt \
+            || { echo "expected a permission error, got:" >&2; cat /tmp/denied_b.txt >&2; exit 1; }
+
+      - name: The panel answers, serves its assets, and sends a new install to setup
+        run: |
+          set -euo pipefail
+          # Fetched to a file and then matched, never `curl ... | grep -q`:
+          # grep -q exits at its first match, curl takes SIGPIPE writing the
+          # rest of the body, and pipefail reports curl's exit 23.
+          curl -fsS http://localhost:9191/healthz -o /tmp/healthz.json
+          grep -q '"status": *"ok"' /tmp/healthz.json
+          curl -fsS http://localhost:9191/readyz -o /tmp/readyz.json
+          cat /tmp/readyz.json
+          grep -q '"powerdns": *true' /tmp/readyz.json
+          where=$(curl -s -o /dev/null -w '%{redirect_url}' http://localhost:9191/)
+          echo "/ redirects to $where"
+          case "$where" in */setup/) ;; *) echo "::error::a new install did not redirect to /setup"; exit 1 ;; esac
+          # Vendored at build time, so these must be served from our own origin.
+          for asset in tabler/tabler.min.css fontawesome/css/all.min.css \
+                       fontawesome/webfonts/fa-solid-900.woff2 fonts/inter-latin-wght-normal.woff2 \
+                       fonts/jetbrains-mono-latin-wght-normal.woff2; do
+            code=$(curl -fsS -o /dev/null -w '%{http_code}' "http://localhost:9191/static/vendor/$asset")
+            [ "$code" = 200 ] || { echo "::error::$asset served $code, expected 200"; exit 1; }
+          done
+
+      - name: The setup wizard creates the administrator
+        run: |
+          set -euo pipefail
+          jar=/tmp/panel.jar
+          csrf() { grep -o 'name="csrf_token" value="[^"]*"' "$1" | head -1 | cut -d'"' -f4; }
+
+          curl -fsS -c "$jar" -b "$jar" http://localhost:9191/setup/ -o /tmp/setup.html
+          # A wrong token is refused and creates nobody.
+          code=$(curl -s -c "$jar" -b "$jar" -o /dev/null -w '%{http_code}' -X POST http://localhost:9191/setup/ \
+            --data-urlencode "csrf_token=$(csrf /tmp/setup.html)" \
+            --data-urlencode "setup_token=wrong" \
+            --data-urlencode "username=admin" \
+            --data-urlencode "password=$ADMIN_PASSWORD" \
+            --data-urlencode "password_confirm=$ADMIN_PASSWORD")
+          echo "wrong token -> $code"
+          [ "$code" = 400 ]
+
+          code=$(curl -s -c "$jar" -b "$jar" -o /dev/null -w '%{http_code}' -X POST http://localhost:9191/setup/ \
+            --data-urlencode "csrf_token=$(csrf /tmp/setup.html)" \
+            --data-urlencode "setup_token=$SETUP_TOKEN" \
+            --data-urlencode "username=admin" \
+            --data-urlencode "email=admin@example.test" \
+            --data-urlencode "password=$ADMIN_PASSWORD" \
+            --data-urlencode "password_confirm=$ADMIN_PASSWORD")
+          echo "setup -> $code"
+          [ "$code" = 302 ]
+
+          curl -fsS -c "$jar" -b "$jar" http://localhost:9191/setup/instance -o /tmp/instance.html
+          curl -fsS -c "$jar" -b "$jar" -o /dev/null -X POST http://localhost:9191/setup/instance \
+            --data-urlencode "csrf_token=$(csrf /tmp/instance.html)" \
+            --data-urlencode "nameservers=ns1.smoke.test"
+          curl -fsS -c "$jar" -b "$jar" http://localhost:9191/setup/done -o /tmp/done.html
+          grep -q "all set" /tmp/done.html
+
+          # Gone for good once anyone exists.
+          code=$(curl -s -o /dev/null -w '%{http_code}' http://localhost:9191/setup/)
+          echo "setup afterwards -> $code"
+          [ "$code" = 404 ]
+
+          # The CSRF token is per session, so one read serves every POST below.
+          # From a page that does not itself reconcile forwarding.
+          curl -fsS -b "$jar" http://localhost:9191/zones/ -o /tmp/zones.html
+          csrf /tmp/zones.html > /tmp/panel.csrf
+          grep -q "Zones · Nomina" /tmp/zones.html
+
+      - name: Create zones through the REST API and resolve them over real DNS
+        run: |
+          set -euo pipefail
+          sudo apt-get update && sudo apt-get install -y dnsutils
+          base=http://localhost:9191/api/v1
+          auth="Authorization: Bearer $(cat /tmp/api.token)"
+          # Docs and spec are public; everything else needs the token.
+          [ "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:9191/api/docs)" = 200 ]
+          [ "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:9191/static/vendor/swagger-ui/swagger-ui-bundle.js)" = 200 ]
+          curl -fsS "$base/openapi.json" -o /tmp/openapi.json
+          python3 -c 'import json; assert json.load(open("/tmp/openapi.json"))["openapi"] == "3.1.0"'
+          [ "$(curl -s -o /dev/null -w '%{http_code}' "$base/zones")" = 401 ]
+          curl -fsS -H "$auth" "$base/system/info" -o /tmp/info.json
+          cat /tmp/info.json
+          python3 -c 'import json; info = json.load(open("/tmp/info.json")); assert info["role"] == "admin" and info["database_mode"] == "internal", info'
+
+          api() {
+            local method=$1 path=$2 body=$3 code
+            code=$(curl -s -o /tmp/api.out -w '%{http_code}' -X "$method" -H "$auth" \
+              -H 'Content-Type: application/json' --data "$body" "$base$path")
+            echo "$method $path -> $code"
+            case "$code" in 2??) ;; *) cat /tmp/api.out >&2; exit 1 ;; esac
+          }
+          for spec in "smoke.test www 192.0.2.42" "fwd.test host 192.0.2.77"; do
+            read -r zone host address <<<"$spec"
+            api POST /zones "{\"name\": \"$zone\", \"nameservers\": [\"ns1.$zone\"]}"
+            api PATCH "/zones/$zone/records" "{\"rrsets\": [{\"name\": \"$host\", \"type\": \"A\", \"ttl\": 60, \"changetype\": \"REPLACE\", \"records\": [\"$address\"]}]}"
+          done
+          # The audit trail says the changes came through the API.
+          detail=$(docker compose exec -T app db-psql --as pdnsadmin -tAc \
+            "SELECT string_agg(detail, ' ') FROM pdnsadmin.audit_log WHERE action='zone.create'")
+          echo "zone.create audit: $detail"
+          case "$detail" in *"via api pda_"*) ;; *) echo "::error::not audited as an API change"; exit 1 ;; esac
+
+          # The authoritative server on its own published port.
+          for attempt in $(seq 1 12); do
+            answer=$(dig +short @127.0.0.1 -p 5300 www.smoke.test A || true)
+            [ "$answer" = "192.0.2.42" ] && break
+            echo "attempt $attempt: got '${answer:-<empty>}', retrying"
+            sleep 5
+          done
+          echo "authoritative: ${answer:-<empty>}"
+          [ "$answer" = "192.0.2.42" ] || { echo "::error::pdns did not serve the record"; exit 1; }
+
+      - name: The recursor answers for the authoritative zones
+        run: |
+          set -euo pipefail
+          curl -fsS -b /tmp/panel.jar -o /dev/null -X POST \
+            http://localhost:9191/forwarding/sync \
+            --data-urlencode "csrf_token=$(cat /tmp/panel.csrf)"
+
+          docker compose exec -T app sh -c 'python - "$(cat "$RECURSOR_API_KEY_FILE")"' <<'PY'
+          import json, sys, urllib.request
+          request = urllib.request.Request(
+              "http://127.0.0.1:8082/api/v1/servers/localhost/zones",
+              headers={"X-API-Key": sys.argv[1]},
+          )
+          with urllib.request.urlopen(request, timeout=10) as response:
+              zones = json.load(response)
+          forwarded = {z["name"]: z["servers"] for z in zones if z["kind"] == "Forwarded"}
+          print("forwarded:", json.dumps(forwarded, indent=2, sort_keys=True))
+          if forwarded.get("smoke.test.") != ["127.0.0.1:5300"]:
+              raise SystemExit("smoke.test. is not forwarded to 127.0.0.1:5300")
+          PY
+
+          # dig sets the DNSSEC OK bit by default, so this doubles as the
+          # regression test for validating a forwarded zone.
+          for flag in +dnssec +nodnssec; do
+            for attempt in $(seq 1 10); do
+              answer=$(dig +short "$flag" @127.0.0.1 -p 5353 www.smoke.test A || true)
+              [ "$answer" = "192.0.2.42" ] && break
+              sleep 3
+            done
+            echo "recursor $flag: ${answer:-<empty>}"
+            [ "$answer" = "192.0.2.42" ] || { echo "::error::the recursor did not answer with $flag"; exit 1; }
+          done
+
+      - name: dnsdist routes recursive and authoritative queries apart
+        run: |
+          set -euo pipefail
+          # Without the RD bit a query goes to the authoritative server: our
+          # zone is answered, a name we are not authoritative for is REFUSED --
+          # never resolved, whoever asks.
+          own=$(dig +short +norec @127.0.0.1 -p 5353 www.smoke.test A || true)
+          echo "norec, own zone: ${own:-<empty>}"
+          [ "$own" = "192.0.2.42" ] || { echo "::error::authoritative path did not answer"; exit 1; }
+          status=$(dig +norec @127.0.0.1 -p 5353 example.org A | grep -oP 'status: \K[A-Z]+' | head -1)
+          echo "norec, foreign name: $status"
+          [ "$status" = "REFUSED" ] || { echo "::error::a non-recursive query was not refused"; exit 1; }
+          # Over TCP too.
+          tcp=$(dig +tcp +short @127.0.0.1 -p 5353 www.smoke.test A || true)
+          [ "$tcp" = "192.0.2.42" ] || { echo "::error::dnsdist did not answer over TCP"; exit 1; }
+          # Both backends are registered and up, and the PROXY protocol header
+          # was accepted (the recursor counts the ones it rejected).
+          docker compose exec -T app dnsdist -c -C /etc/dnsdist/dnsdist.conf -e 'showServers()' | tee /tmp/servers.txt
+          grep -E '^0 +recursor .* UP' /tmp/servers.txt
+          grep -E '^1 +authoritative .* UP' /tmp/servers.txt
+          bad=$(docker compose exec -T app rec_control --config-dir=/etc/powerdns get proxy-protocol-invalid)
+          echo "recursor proxy-protocol-invalid: $bad"
+          [ "$bad" = 0 ]
+
+      - name: Global forwarders take effect
+        run: |
+          set -euo pipefail
+          docker compose exec -T app sh -c 'python - "$(cat "$PDNS_API_KEY_FILE")"' <<'PY'
+          import json, sys, urllib.request
+          key = sys.argv[1]
+          def call(method, path, body):
+              request = urllib.request.Request(
+                  "http://127.0.0.1:8081/api/v1" + path, method=method,
+                  data=json.dumps(body).encode(),
+                  headers={"X-API-Key": key, "Content-Type": "application/json"},
+              )
+              with urllib.request.urlopen(request, timeout=15) as response:
+                  print(method, path, "->", response.status)
+          call("POST", "/servers/localhost/zones", {
+              "name": "global.test.", "kind": "Native", "nameservers": ["ns1.global.test."],
+          })
+          call("PATCH", "/servers/localhost/zones/global.test.", {"rrsets": [{
+              "name": "host.global.test.", "type": "A", "ttl": 60, "changetype": "REPLACE",
+              "records": [{"content": "192.0.2.88", "disabled": False}],
+          }]})
+          PY
+          before=$(dig +short @127.0.0.1 -p 5353 host.global.test A || true)
+          echo "before global forwarders: '${before:-<empty>}'"
+          [ -z "$before" ] || { echo "::error::resolved before any forwarder was set"; exit 1; }
+
+          curl -fsS -b /tmp/panel.jar -o /dev/null -X POST \
+            http://localhost:9191/forwarding/global \
+            --data-urlencode "servers=127.0.0.1:5300" \
+            --data-urlencode "csrf_token=$(cat /tmp/panel.csrf)"
+          for attempt in $(seq 1 12); do
+            answer=$(dig +short @127.0.0.1 -p 5353 host.global.test A || true)
+            [ "$answer" = "192.0.2.88" ] && break
+            sleep 5
+          done
+          echo "after global forwarders: ${answer:-<empty>}"
+          [ "$answer" = "192.0.2.88" ] || { echo "::error::global forwarders did not take effect"; exit 1; }
+
+      - name: Encrypted DNS answers on every transport
+        run: |
+          set -euo pipefail
+          sudo apt-get install -y knot-dnsutils
+          # Self-signed by default, so no certificate validation here; the
+          # point is that each listener speaks its protocol and reaches the
+          # same routing as plain DNS.
+          for t in "+tls -p 8853" "+quic -p 8853" "+https -p 8443"; do
+            out=$(kdig @127.0.0.1 $t +norec www.smoke.test A 2>&1 || true)
+            echo "kdig $t: $(echo "$out" | grep -E '^;; From' || echo none)"
+            echo "$out" | grep -q "192.0.2.42" || { echo "::error::no answer over $t"; echo "$out"; exit 1; }
+          done
+          # DNSCrypt clients start by fetching the signed resolver certificate.
+          out=$(kdig @127.0.0.1 -p 18443 2.dnscrypt-cert.dns.smoke.test TXT 2>&1 || true)
+          echo "kdig dnscrypt cert: $(echo "$out" | grep -E '^;; From' || echo none)"
+          if ! echo "$out" | grep -q '"DNSC'; then
+            echo "::error::no DNSCrypt certificate"
+            echo "$out"
+            docker compose logs app 2>&1 | grep -iE 'dnscrypt|8443' | tail -20 || true
+            docker compose exec -T app sh -c 'ls -l /var/lib/powerdns/dnsdist/dnscrypt 2>&1; grep -n -i dnscrypt /etc/dnsdist/dnsdist.conf 2>&1' || true
+            exit 1
+          fi
+          docker compose logs app > /tmp/app.log 2>&1
+          grep -q 'Listening on DoH3 frontend' /tmp/app.log
+
+      - name: Rules, blocklists and failover apply live from the panel
+        run: |
+          set -euo pipefail
+          jar=/tmp/panel.jar
+          token=$(cat /tmp/panel.csrf)
+          post() { curl -fsS -b "$jar" -c "$jar" -o /dev/null -X POST "http://localhost:9191$1" --data-urlencode "csrf_token=$token" "${@:2}"; }
+          post /traffic/rules/save --data-urlencode direction=query \
+            --data-urlencode match_type_0=qname --data-urlencode match_value_0=sink.smoke.test \
+            --data-urlencode action=spoof --data-urlencode action_value=192.0.2.99
+          post /traffic/blocklists/save --data-urlencode name=ads --data-urlencode kind=block \
+            --data-urlencode source=inline --data-urlencode $'entries=ads.smoke.test\n' \
+            --data-urlencode list_format=domains --data-urlencode action=nxdomain
+          [ "$(dig +short @127.0.0.1 -p 5353 sink.smoke.test A)" = "192.0.2.99" ]
+          dig @127.0.0.1 -p 5353 x.ads.smoke.test A | grep -q 'status: NXDOMAIN'
+
+          # Failover: a dead server in the recursor pool turns health checks
+          # on; with the recursor stopped, recursive queries move to a backup
+          # pool that asks the authoritative server directly.
+          post /traffic/pools/save --data-urlencode name=backup --data-urlencode policy=firstAvailable
+          post /traffic/backends/save --data-urlencode pool=backup --data-urlencode address=127.0.0.1:5300 \
+            --data-urlencode health_mode=up --data-urlencode transport=plain
+          post /traffic/backends/save --data-urlencode pool=recursor --data-urlencode address=127.0.0.1:9 \
+            --data-urlencode health_mode=auto --data-urlencode transport=plain
+          post /traffic/pools/save --data-urlencode original=recursor --data-urlencode name=recursor \
+            --data-urlencode policy=leastOutstanding --data-urlencode failover_pool=backup
+          docker compose exec -T app /command/s6-svc -d /run/service/recursor
+          sleep 8
+          answer=$(dig +short @127.0.0.1 -p 5353 www.smoke.test A || true)
+          docker compose exec -T app /command/s6-svc -u /run/service/recursor
+          echo "with the recursor down: ${answer:-<empty>}"
+          [ "$answer" = "192.0.2.42" ] || { echo "::error::failover did not take over"; exit 1; }
+
+      - name: Prometheus metrics need the token
+        run: |
+          set -euo pipefail
+          token=$(docker compose exec -T app cat /var/lib/powerdns/secrets/metrics_token)
+          [ "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:9191/metrics/dnsdist)" = 401 ]
+          for target in dnsdist recursor authoritative; do
+            curl -fsS -H "Authorization: Bearer $token" "http://localhost:9191/metrics/$target" -o "/tmp/$target.prom"
+            echo "$target: $(grep -c '^[a-z]' "/tmp/$target.prom") samples"
+            [ -s "/tmp/$target.prom" ]
+          done
+
+      - name: Everything survives a restart
+        run: |
+          set -euo pipefail
+          docker compose restart app
+          for attempt in $(seq 1 30); do
+            state=$(docker inspect -f '{{.State.Health.Status}}' "$(docker compose ps -q app)")
+            [ "$state" = healthy ] && break
+            sleep 5
+          done
+          [ "$state" = healthy ] || { echo "::error::app not healthy after restart"; exit 1; }
+          # The generated keys were kept, so the panel still signs in and the
+          # forward zones (on their own volume) are still there.
+          answer=$(dig +short @127.0.0.1 -p 5353 www.smoke.test A || true)
+          echo "after restart: ${answer:-<empty>}"
+          [ "$answer" = "192.0.2.42" ]
+          docker compose logs app | tail -50 | grep -q "setup token" \
+            && { echo "::error::a configured install printed a setup token again"; exit 1; } || true
+
+      - name: The recursor is not an open resolver
+        run: |
+          set -euo pipefail
+          allow=$(docker compose exec -T app \
+                    sed -n '/^incoming:/,/^[a-z]/p' /etc/powerdns/recursor.yml \
+                    | grep 'allow_from:')
+          echo "$allow"
+          case "$allow" in
+            *0.0.0.0/0*|*"::/0"*) echo "::error::the recursor is an open resolver"; exit 1 ;;
+          esac
+
+      - name: The APIs are not reachable from outside the container
+        run: |
+          set -euo pipefail
+          ip=$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$(docker compose ps -q app)")
+          for port in 8081 8082 8083 5199 5301; do  # APIs, console, internal recursor
+            if timeout 3 bash -c "</dev/tcp/$ip/$port" 2>/dev/null; then
+              echo "::error::API port $port is reachable on $ip"
+              exit 1
+            fi
+          done
+
+      - name: The administrator signs in and sees the zone
+        run: |
+          set -euo pipefail
+          jar=$(mktemp)
+          curl -fsS -c "$jar" http://localhost:9191/auth/login -o /tmp/login.html
+          grep -q "Sign in to your account" /tmp/login.html
+          token=$(grep -o 'name="csrf_token" value="[^"]*"' /tmp/login.html | head -1 | cut -d'"' -f4)
+          curl -fsS -b "$jar" -c "$jar" -o /dev/null -X POST http://localhost:9191/auth/login \
+            --data-urlencode "username=admin" \
+            --data-urlencode "password=$ADMIN_PASSWORD" \
+            --data-urlencode "csrf_token=$token"
+          curl -fsS -b "$jar" "http://localhost:9191/zones/smoke.test." -o /tmp/zone.html
+          grep -q "192.0.2.42" /tmp/zone.html
+
+      - name: A wrong password is refused
+        run: |
+          set -euo pipefail
+          jar=$(mktemp)
+          curl -fsS -c "$jar" http://localhost:9191/auth/login -o /tmp/login.html
+          token=$(grep -o 'name="csrf_token" value="[^"]*"' /tmp/login.html | head -1 | cut -d'"' -f4)
+          code=$(curl -s -b "$jar" -o /dev/null -w '%{http_code}' \
+                 -X POST http://localhost:9191/auth/login \
+                 --data-urlencode "username=admin" \
+                 --data-urlencode "password=definitely-not-the-password" \
+                 --data-urlencode "csrf_token=$token")
+          echo "bad password returned $code"
+          [ "$code" = "401" ]
+
+      - name: A request without a CSRF token is rejected
+        run: |
+          set -euo pipefail
+          code=$(curl -s -o /dev/null -w '%{http_code}' -X POST \
+                 http://localhost:9191/auth/login -d 'username=admin&password=x')
+          echo "unprotected POST returned $code"
+          [ "$code" = "400" ]
+
+      - name: Show logs on failure
+        if: failure()
+        run: docker compose logs --tail 200
+
+      - name: Tear down
+        if: always()
+        run: docker compose down -v
+
+  smoke-db:
+    name: Database ${{ matrix.scenario }} (${{ matrix.platform.arch }})
+    runs-on: ${{ matrix.platform.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        # external-admin: a separate postgres container, bootstrapped by the
+        # app with admin credentials. external-precreated: the same, with the
+        # database and roles created by hand and no admin credentials.
+        # import: a dump of the embedded database restored into a new one.
+        scenario: [external-admin, external-precreated, import]
+        platform:
+          - { arch: amd64, runner: ubuntu-latest }
+          - { arch: arm64, runner: ubuntu-24.04-arm }
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install dig
+        run: sudo apt-get update && sudo apt-get install -y dnsutils
+      - name: Run the scenario
+        run: .github/scripts/smoke-db.sh "${{ matrix.scenario }}"
+
+  publish:
+    name: Build and push images
+    needs: [test, shellcheck, smoke, smoke-db]
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop')
+    permissions:
+      contents: read
+    # The architectures live in one place, shared with the release workflow,
+    # so a branch build and a release can never cover different platforms.
+    uses: ./.github/workflows/images.yml
+    # DOCKERHUB_USERNAME / DOCKERHUB_TOKEN for the push.
+    secrets: inherit
+    with:
+      ref: ${{ github.sha }}
+      tags: |
+        type=ref,event=branch
+        type=sha,format=short
+        type=raw,value=latest,enable=${{ github.ref == 'refs/heads/main' }}
+      # The branch builds run often and are what fill the cache the release
+      # then reads.
+      write_cache: true

@@ -1,0 +1,129 @@
+#!/bin/bash
+# The embedded PostgreSQL (DB_MODE=internal, the default).
+#
+# Creates the cluster on the first start of an empty volume, then runs the
+# server as the postgres user, reachable only from inside the container:
+# 127.0.0.1 with a password (scram-sha-256) and the unix socket as the
+# matching OS user (peer). There is no superuser password at all -- db-bootstrap
+# administers the cluster over the socket as the postgres OS user.
+#
+# With DB_MODE=external this service has nothing to run and stays idle, so the
+# services that depend on it need no conditional wiring.
+set -euo pipefail
+export DB_LOG_TAG=postgres
+# shellcheck source=/dev/null
+. /usr/local/bin/db-env
+
+if [ "$DB_MODE" = external ]; then
+  db_log "DB_MODE=external: the embedded PostgreSQL is not used (database at ${DB_HOST}:${DB_PORT})"
+  exec /command/s6-pause
+fi
+
+PG_BIN="/usr/lib/postgresql/${POSTGRES_MAJOR}/bin"
+SOCKET_DIR=/var/run/postgresql
+ROOT=/var/lib/postgresql
+
+install -d -m 2775 -o postgres -g postgres "$SOCKET_DIR"
+install -d -m 0755 -o postgres -g postgres "$ROOT"
+
+# A volume created by another image, or restored from a backup, may carry
+# another owner. postgres refuses to start on a data directory it does not
+# own, so fix it rather than crash-loop.
+if [ "$(stat -c %u "$ROOT")" != "$(id -u postgres)" ]; then
+  db_log "fixing ownership of ${ROOT} (was uid $(stat -c %u "$ROOT"))"
+  chown -R postgres:postgres "$ROOT"
+fi
+
+if [ -s "$PGDATA/PG_VERSION" ]; then
+  have="$(< "$PGDATA/PG_VERSION")"
+  if [ "$have" != "$POSTGRES_MAJOR" ]; then
+    db_die "${PGDATA} holds a PostgreSQL ${have} cluster, this image runs ${POSTGRES_MAJOR}. See docs, \"Upgrading PostgreSQL\"."
+  fi
+else
+  # Another major's cluster next to an empty new one is what a major upgrade
+  # without a dump looks like. Starting a fresh, empty cluster then would bring
+  # the stack up looking like a new install -- setup wizard and all -- while
+  # the zones sit unused in the old directory. Only go ahead when a dump is
+  # waiting to be imported into the new cluster (db-bootstrap does that).
+  shopt -s nullglob
+  pending=(${DB_IMPORT_FILE:+"$DB_IMPORT_FILE"} /var/lib/powerdns/import/*.sql /var/lib/powerdns/import/*.sql.gz)
+  shopt -u nullglob
+  for other in "$ROOT"/*/data/PG_VERSION; do
+    [ -e "$other" ] || continue
+    if [ "${#pending[@]}" -eq 0 ] && [ "${POSTGRES_ALLOW_NEW_CLUSTER:-false}" != true ]; then
+      db_die "found a PostgreSQL $(< "$other") cluster at ${other%/PG_VERSION}, but this image runs ${POSTGRES_MAJOR} and no dump is waiting in /var/lib/powerdns/import. Go back to the previous image, take a dump with db-dump, and follow docs, \"Upgrading PostgreSQL\". (POSTGRES_ALLOW_NEW_CLUSTER=true starts an empty cluster regardless.)"
+    fi
+    db_log "found a PostgreSQL $(< "$other") cluster at ${other%/PG_VERSION}; creating a new ${POSTGRES_MAJOR} cluster next to it (the old one is left untouched)"
+  done
+  if [ -d "$ROOT/data" ] && [ -e "$ROOT/data/PG_VERSION" ]; then
+    db_log "WARNING: ${ROOT}/data looks like a 1.x database volume. Its data is NOT used; import a dump instead (docs, \"Migrating from PowerDNS Admin 1.x\")."
+  fi
+
+  db_log "initialising a new PostgreSQL ${POSTGRES_MAJOR} cluster in ${PGDATA}"
+  install -d -m 0700 -o postgres -g postgres "$PGDATA"
+  # The builtin C.UTF-8 collation does not depend on the C library, so the
+  # sort order of indexed text cannot change under a future base image -- the
+  # reason a 1.x (Alpine/musl) data directory cannot simply be reused.
+  /command/s6-setuidgid postgres "$PG_BIN/initdb" \
+    --pgdata="$PGDATA" \
+    --username=postgres \
+    --auth-local=peer \
+    --auth-host=scram-sha-256 \
+    --encoding=UTF8 \
+    --locale-provider=builtin \
+    --builtin-locale=C.UTF-8 \
+    --data-checksums \
+    >/dev/null
+  echo "include_dir = 'conf.d'" >> "$PGDATA/postgresql.conf"
+  db_log "cluster created"
+fi
+
+# Rewritten on every start, so the container's settings always win over
+# anything left in the volume.
+install -d -m 0700 -o postgres -g postgres "$PGDATA/conf.d"
+grep -q "^include_dir = 'conf.d'" "$PGDATA/postgresql.conf" \
+  || echo "include_dir = 'conf.d'" >> "$PGDATA/postgresql.conf"
+
+{
+  echo "# Written by postgres-start on every start. Do not edit: use POSTGRES_SETTING_<name>."
+  echo "listen_addresses = '127.0.0.1'"
+  echo "port = ${DB_PORT}"
+  echo "unix_socket_directories = '${SOCKET_DIR}'"
+  echo "password_encryption = 'scram-sha-256'"
+  # Container logs, not files in the volume.
+  echo "logging_collector = off"
+  echo "log_destination = 'stderr'"
+  echo "log_line_prefix = '%m [%p] %q%u@%d '"
+} > "$PGDATA/conf.d/00-container.conf"
+
+# POSTGRES_SETTING_<name>=value becomes the PostgreSQL setting <name>, e.g.
+# POSTGRES_SETTING_shared_buffers=256MB. The escape hatch, like PDNS_SETTING_*.
+{
+  echo "# Written by postgres-start from POSTGRES_SETTING_* on every start."
+  for var in $(compgen -v | grep '^POSTGRES_SETTING_' | sort); do
+    value="${!var}"
+    [[ "$value" == *$'\n'* ]] && db_die "value for ${var} must not contain a newline"
+    # Quote as a PostgreSQL string literal; single quotes doubled.
+    printf "%s = '%s'\n" "${var#POSTGRES_SETTING_}" "${value//\'/\'\'}"
+    db_log "setting: ${var#POSTGRES_SETTING_}"
+  done
+} > "$PGDATA/conf.d/50-env.conf"
+
+cat > "$PGDATA/pg_hba.conf" <<'EOF'
+# Written by postgres-start on every start.
+# TYPE  DATABASE  USER  ADDRESS       METHOD
+local   all       all                 peer
+host    all       all   127.0.0.1/32  scram-sha-256
+host    all       all   ::1/128       scram-sha-256
+EOF
+chown postgres:postgres "$PGDATA"/conf.d/*.conf "$PGDATA/pg_hba.conf"
+chmod 0600 "$PGDATA"/conf.d/*.conf "$PGDATA/pg_hba.conf"
+
+# A stale pid file from a container that was killed would make postgres
+# refuse to start; it cannot be ours, because nothing else runs here yet.
+if [ -e "$PGDATA/postmaster.pid" ] && ! pgrep -u postgres -x postgres >/dev/null; then
+  rm -f "$PGDATA/postmaster.pid"
+fi
+
+db_log "starting PostgreSQL ${POSTGRES_MAJOR} on 127.0.0.1:${DB_PORT}"
+exec /command/s6-setuidgid postgres "$PG_BIN/postgres" -D "$PGDATA"

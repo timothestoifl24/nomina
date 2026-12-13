@@ -1,0 +1,23 @@
+{% extends "setup/_layout.html" %}
+{% block card %}
+  <h2 class="h3 mb-1"><i class="fa-solid fa-server text-primary me-2"></i>Default nameservers</h2>
+  <p class="text-secondary mb-4">You can change this later. Nothing here touches DNS yet.</p>
+
+  <form method="post" action="{{ url_for('setup.instance') }}" novalidate>
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+    <div class="mb-4">
+      <label class="form-label" for="nameservers">Default nameservers</label>
+      <textarea id="nameservers" name="nameservers" class="form-control font-monospace" rows="3"
+                placeholder="ns1.example.com&#10;ns2.example.com">{{ form.nameservers }}</textarea>
+      <div class="form-hint">One per line. Pre-filled when you create a zone.</div>
+    </div>
+
+    <div class="d-flex gap-2">
+      <a href="{{ url_for('setup.done') }}" class="btn btn-ghost-secondary">Skip</a>
+      <button type="submit" class="btn btn-primary flex-fill">
+        Save and continue<i class="fa-solid fa-arrow-right ms-2"></i>
+      </button>
+    </div>
+  </form>
+{% endblock %}

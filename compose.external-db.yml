@@ -1,0 +1,38 @@
+# Use a PostgreSQL server you already run -- a managed platform (RDS, Cloud
+# SQL, Azure Database, ...), a corporate cluster or another container -- in
+# place of the embedded one.
+#
+#   docker compose -f compose.yml -f compose.external-db.yml up -d
+#
+# Set the connection in .env (see .env.example, "Database"). Two ways to
+# bootstrap it:
+#
+#   With admin credentials -- DB_ADMIN_USER and DB_ADMIN_PASSWORD (a superuser,
+#   or rds_superuser / cloudsqlsuperuser / azure_pg_admin): the container
+#   creates the database, both roles and the schema itself, and generates the
+#   two role passwords. Nothing else to prepare.
+#
+#   Without -- the database and both roles must exist (docs, "External
+#   PostgreSQL", has the SQL), and PDNS_GPGSQL_PASSWORD and DB_PASSWORD (or
+#   their _FILE variants) must be their passwords. The container then only
+#   creates tables, as those roles.
+
+services:
+  app:
+    environment:
+      DB_MODE: external
+      DB_HOST: ${DB_HOST:?set DB_HOST in .env to your PostgreSQL server}
+      DB_PORT: ${DB_PORT:-5432}
+      # disable, allow, prefer, require, verify-ca or verify-full. Use
+      # verify-full with DB_SSLROOTCERT_FILE for anything across a network you
+      # do not control.
+      DB_SSLMODE: ${DB_SSLMODE:-prefer}
+      DB_SSLROOTCERT_FILE: ${DB_SSLROOTCERT_FILE:-}
+      DB_ADMIN_USER: ${DB_ADMIN_USER:-}
+      DB_ADMIN_DBNAME: ${DB_ADMIN_DBNAME:-postgres}
+      # DB_ADMIN_PASSWORD, PDNS_GPGSQL_PASSWORD and DB_PASSWORD come from .env
+      # (or their *_FILE variants, e.g. Docker secrets).
+    # No embedded database, so no volume for it.
+    volumes: !override
+      - app-data:/var/lib/powerdns
+      - recursor-api:/var/lib/powerdns-recursor/api

@@ -1,0 +1,27 @@
+<form method="post" action="{{ url_for('traffic.save_backend') }}">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  {% if backend %}<input type="hidden" name="id" value="{{ backend.id }}"><input type="hidden" name="enabled" value="{{ '1' if backend.enabled }}">{% endif %}
+  <div class="row g-2">
+    <div class="col-md-3"><label class="form-label required">Pool</label>
+      <select class="form-select" name="pool">{% for p in pools %}<option {{ 'selected' if backend and backend.pool == p.name }}>{{ p.name }}</option>{% endfor %}</select></div>
+    <div class="col-md-4"><label class="form-label required">Address</label>
+      <input class="form-control font-monospace" name="address" value="{{ backend.address if backend }}" placeholder="192.0.2.53:53 or 1.1.1.1:853" required></div>
+    <div class="col-md-3"><label class="form-label">Name</label><input class="form-control" name="name" value="{{ backend.name if backend }}" placeholder="dc2-resolver"></div>
+    <div class="col-md-2"><label class="form-label">Transport</label>
+      <select class="form-select" name="transport">{% for t, l in [('plain','plain'),('dot','DoT'),('doh','DoH')] %}<option value="{{ t }}" {{ 'selected' if backend and backend.transport == t }}>{{ l }}</option>{% endfor %}</select></div>
+    <div class="col-md-2"><label class="form-label">Weight</label><input class="form-control" name="weight" value="{{ backend.weight if backend else 1 }}"></div>
+    <div class="col-md-2"><label class="form-label">Order</label><input class="form-control" name="order" value="{{ backend.order if backend else 1 }}"></div>
+    <div class="col-md-2"><label class="form-label">Health check</label>
+      <select class="form-select" name="health_mode">{% for m in health_modes %}<option {{ 'selected' if backend and backend.health_mode == m }}>{{ m }}</option>{% endfor %}</select></div>
+    <div class="col-md-3"><label class="form-label">Check name</label><input class="form-control font-monospace" name="check_name" value="{{ backend.check_name if backend }}" placeholder="a.root-servers.net"></div>
+    <div class="col-md-1"><label class="form-label">Every s</label><input class="form-control" name="check_interval" value="{{ backend.check_interval if backend else 1 }}"></div>
+    <div class="col-md-2"><label class="form-label">Max in flight</label><input class="form-control" name="max_in_flight" value="{{ backend.max_in_flight if backend else 0 }}"></div>
+    <div class="col-md-4"><label class="form-label">TLS name (DoT/DoH)</label><input class="form-control font-monospace" name="tls_subject" value="{{ backend.tls_subject if backend }}" placeholder="cloudflare-dns.com"></div>
+    <div class="col-md-3"><label class="form-label">DoH path</label><input class="form-control font-monospace" name="doh_path" value="{{ backend.doh_path if backend else '/dns-query' }}"></div>
+    <div class="col-md-5 d-flex align-items-end gap-3">
+      <label class="form-check mb-2"><input class="form-check-input" type="checkbox" name="tls_verify" value="1" {{ 'checked' if not backend or backend.tls_verify }}><span class="form-check-label">Verify certificate</span></label>
+      <label class="form-check mb-2"><input class="form-check-input" type="checkbox" name="use_client_subnet" value="1" {{ 'checked' if backend and backend.use_client_subnet }}><span class="form-check-label">Send client subnet (ECS)</span></label>
+    </div>
+  </div>
+  <button class="btn btn-primary mt-3"><i class="fa-solid fa-floppy-disk me-1"></i>{{ 'Save server' if backend else 'Add server' }}</button>
+</form>

@@ -1,0 +1,109 @@
+# Nomina -- authoritative DNS, forwarding and an admin panel.
+#
+#   docker compose up -d        (or: podman compose up -d)
+#   open http://localhost:9191  and follow the setup wizard
+#
+# Nothing to build and nothing to prepare: one image pulled from Docker Hub
+# (amd64 or arm64) runs dnsdist, both PowerDNS servers, the admin panel and
+# PostgreSQL 19. Every password and API key is generated on the first start,
+# and the setup wizard creates your administrator. The setup token it asks for
+# is in the log:
+#
+#   docker compose logs app | grep -A2 "setup token"
+#
+# Every setting is optional. Copy .env.example to .env to change one; see
+# https://nomina.timothestoifl24.dev/advanced-config for the list.
+#
+# Your own PostgreSQL instead of the embedded one:
+#   docker compose -f compose.yml -f compose.external-db.yml up -d
+# A separate PostgreSQL container next to this one:
+#   docker compose -f compose.yml -f compose.postgres.yml up -d
+
+name: nomina
+
+services:
+  app:
+    image: docker.io/timothestoifl24/nomina:${NOMINA_VERSION:-1}
+    container_name: nomina
+    restart: unless-stopped
+    # Give PostgreSQL time to checkpoint before the container is killed.
+    stop_grace_period: 60s
+    environment:
+      # internal: the embedded PostgreSQL 19 (default). external: DB_HOST etc.
+      DB_MODE: ${DB_MODE:-internal}
+      DB_NAME: ${DB_NAME:-pdns}
+      PDNS_GPGSQL_USER: ${PDNS_DB_USER:-pdns}
+      DB_USER: ${WEBUI_DB_USER:-pdnsadmin}
+      DB_SCHEMA: ${WEBUI_DB_SCHEMA:-pdnsadmin}
+      PDNS_DEFAULT_SOA_CONTENT: ${PDNS_DEFAULT_SOA_CONTENT:-ns1.example.com hostmaster.example.com 0 10800 3600 604800 3600}
+      PDNS_VERSION_STRING: ${PDNS_VERSION_STRING:-anonymous}
+      PDNS_LOGLEVEL: ${PDNS_LOGLEVEL:-4}
+      # Who may use the resolver (recursion). Private networks only by default.
+      # Anything wider makes this an open resolver, which will be found and
+      # used to amplify attacks on others.
+      RECURSOR_ALLOW_FROM: ${RECURSOR_ALLOW_FROM:-127.0.0.0/8,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,::1/128,fc00::/7,fe80::/10}
+      # Runtimes that rewrite the client address on published ports (Docker
+      # Desktop, Podman machine, rootless Docker/Podman) make every outside
+      # client look private -- an open resolver. Name the address they arrive
+      # from here (see docs, "Source NAT"): it then never gets recursion and is
+      # never exempt from the rate limit.
+      DNS_NAT_SOURCE: ${DNS_NAT_SOURCE:-}
+      # process-no-validate, not process: a forwarded zone's data does not
+      # come from the public DNS chain and so cannot be validated against it.
+      RECURSOR_DNSSEC: ${RECURSOR_DNSSEC:-process-no-validate}
+      RECURSOR_NEGATIVE_TRUSTANCHORS: ${RECURSOR_NEGATIVE_TRUSTANCHORS:-}
+      RECURSOR_LOGLEVEL: ${RECURSOR_LOGLEVEL:-4}
+      RECURSOR_THREADS: ${RECURSOR_THREADS:-2}
+      RECURSOR_VERSION_STRING: ${RECURSOR_VERSION_STRING:-anonymous}
+      # dnsdist, the front door on 53. DNSDIST_ACL is who may query at all
+      # (defaults to RECURSOR_ALLOW_FROM); for a public nameserver set it to
+      # 0.0.0.0/0,::/0 -- outsiders then get your zones only, never recursion.
+      DNSDIST_ACL: ${DNSDIST_ACL:-}
+      # Per-client rate limit on the non-recursive path. 0 turns it off.
+      DNSDIST_MAX_QPS_PER_IP: ${DNSDIST_MAX_QPS_PER_IP:-50}
+      BASE_URL: ${BASE_URL:-}
+      # Set to true once the panel is behind HTTPS; a secure cookie is not
+      # sent over plain HTTP, which would break login entirely.
+      SESSION_COOKIE_SECURE: ${SESSION_COOKIE_SECURE:-false}
+      TRUSTED_PROXY_COUNT: ${TRUSTED_PROXY_COUNT:-0}
+      DEFAULT_NAMESERVERS: ${DEFAULT_NAMESERVERS:-}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+    # LDAP, OAuth, SAML and everything else in .env.example.
+    env_file:
+      - path: .env
+        required: false
+    ports:
+      # The front door: dnsdist. Many Linux hosts already run a resolver
+      # on 53 (systemd-resolved); set DNS_PORT elsewhere there. On Podman, set
+      # DNS_BIND_ADDRESS to a real address -- see docs, "Podman".
+      - "${DNS_BIND_ADDRESS:-0.0.0.0}:${DNS_PORT:-53}:53/tcp"
+      - "${DNS_BIND_ADDRESS:-0.0.0.0}:${DNS_PORT:-53}:53/udp"
+      # The admin panel. Loopback only by default: it is plain HTTP, so
+      # passwords and session cookies would cross the network in clear text.
+      # Put a TLS reverse proxy in front (docs, "Behind a reverse proxy"), or
+      # set WEBUI_BIND_ADDRESS to a private address you trust.
+      - "${WEBUI_BIND_ADDRESS:-127.0.0.1}:${WEBUI_PORT:-9191}:8080"
+      # The authoritative server directly, without the recursor in between.
+      # Loopback only by default; useful for debugging a zone.
+      - "${AUTH_DNS_BIND_ADDRESS:-127.0.0.1}:${AUTH_DNS_PORT:-5300}:5300/tcp"
+      - "${AUTH_DNS_BIND_ADDRESS:-127.0.0.1}:${AUTH_DNS_PORT:-5300}:5300/udp"
+    volumes:
+      # Generated passwords, API keys and the session key; dumps to import
+      # on the first start go in its import/ directory.
+      - app-data:/var/lib/powerdns
+      # Forward zones created on the Forwarding page. Same name as 1.x.
+      - recursor-api:/var/lib/powerdns-recursor/api
+      # The embedded PostgreSQL. Deliberately NOT 1.x's "pgdata": that volume
+      # is left untouched as your rollback, and its data moves over as a dump.
+      - postgres:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/healthcheck"]
+      interval: 15s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
+
+volumes:
+  app-data:
+  recursor-api:
+  postgres:

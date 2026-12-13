@@ -1,0 +1,106 @@
+/* Nomina docs theme.
+ *
+ * Built on the same recipe as statora.timothestoifl24.dev and
+ * bulkmailer.timothestoifl24.dev -- a navy dark theme by default, Inter and
+ * JetBrains Mono, the product's own gradient on the hero -- with this
+ * product's palette (branding/README.md): indigo #3D348B, lavender #7678ED, amber #F7B801. */
+
+:root {
+  --vp-font-family-base: 'Inter Variable', 'Inter', ui-sans-serif, system-ui, sans-serif,
+    'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol', 'Noto Color Emoji';
+  --vp-font-family-mono: 'JetBrains Mono Variable', 'JetBrains Mono', ui-monospace, 'Menlo',
+    'Monaco', 'Consolas', 'Liberation Mono', 'Courier New', monospace;
+
+  --vp-c-brand-1: #2E2770;
+  --vp-c-brand-2: #3D348B;
+  --vp-c-brand-3: #3D348B;
+  --vp-c-brand-soft: rgba(61, 52, 139, 0.14);
+
+  --vp-button-brand-bg: #3D348B;
+  --vp-button-brand-hover-bg: #2E2770;
+  --vp-button-brand-active-bg: #241F5C;
+
+  --vp-home-hero-name-color: transparent;
+  --vp-home-hero-name-background: -webkit-linear-gradient(120deg, #B8B9F8 20%, #7678ED);
+  --vp-home-hero-image-background-image: linear-gradient(
+    -45deg,
+    rgba(118, 120, 237, 0.55) 40%,
+    rgba(61, 52, 139, 0.55) 60%
+  );
+  --vp-home-hero-image-filter: blur(56px);
+}
+
+@media (min-width: 640px) {
+  :root { --vp-home-hero-image-filter: blur(68px); }
+}
+
+/* The navy surfaces the sibling sites use, rather than VitePress's grey. */
+.dark {
+  --vp-c-bg: #15152E;
+  --vp-c-bg-alt: #0F0F24;
+  --vp-c-bg-elv: #1B1B3A;
+  --vp-c-bg-soft: #1B1B3A;
+  --vp-nav-bg-color: #15152E;
+
+  --vp-c-brand-1: #7678ED;
+  --vp-c-brand-2: #8F91F2;
+  --vp-c-brand-3: #3D348B;
+  --vp-c-brand-soft: rgba(118, 120, 237, 0.16);
+
+  --vp-button-brand-bg: #3D348B;
+  --vp-button-brand-text: #ffffff;
+  --vp-button-brand-hover-bg: #2E2770;
+}
+
+.VPHero .image-src {
+  max-width: 220px;
+  border-radius: 24px;
+}
+
+.VPFeature {
+  border-radius: 12px;
+}
+.VPFeature .icon {
+  background-color: var(--vp-c-brand-soft);
+}
+
+/* "See it before you install it": two framed captures side by side. */
+.shots {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 16px;
+  margin: 16px 0 8px;
+}
+.shots figure { margin: 0; }
+.shots figcaption {
+  color: var(--vp-c-text-2);
+  font-size: 14px;
+  margin-top: 8px;
+}
+
+/* The screenshots are captures of a real panel; a frame keeps them from
+   bleeding into the page background, in either theme. */
+.vp-doc img {
+  border: 1px solid var(--vp-c-divider);
+  border-radius: 10px;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06), 0 8px 24px rgba(0, 0, 0, 0.08);
+}
+
+.vp-doc .no-frame img {
+  border: 0;
+  box-shadow: none;
+}
+
+/* Tables of environment variables get long; keep them readable rather than
+   letting the first column wrap character by character. */
+.vp-doc td:first-child code {
+  white-space: nowrap;
+}
+
+/* Mermaid sizes each HTML label for its own 1.5 line height, but the label
+   text sits in a <p> that picks up .vp-doc p's 28px line height and margins,
+   so the text grows taller than its box and the bottom gets cut off. */
+.vp-doc .mermaid foreignObject p {
+  line-height: inherit;
+  margin: 0;
+}

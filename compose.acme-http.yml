@@ -1,0 +1,11 @@
+# ACME HTTP-01: lets lego answer Let's Encrypt on port 80. Only needed with
+# ACME_CHALLENGE=http; the default DNS-01 challenge needs no port at all.
+#
+#   docker compose -f compose.yml -f compose.encrypted-dns.yml -f compose.acme-http.yml up -d
+
+services:
+  app:
+    environment:
+      ACME_CHALLENGE: http
+    ports:
+      - "${ACME_HTTP_BIND_ADDRESS:-0.0.0.0}:${ACME_HTTP_PORT:-80}:80/tcp"

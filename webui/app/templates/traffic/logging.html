@@ -1,0 +1,51 @@
+{% extends "traffic/_layout.html" %}
+{% from "traffic/_macros.html" import readonly_note with context %}
+{% block title %}Logging & metrics · {{ site_name }}{% endblock %}
+{% block traffic %}
+  {{ readonly_note() }}
+  {% set cfg = settings.logging %}
+  <div class="row row-cards">
+    <div class="col-lg-6">
+      <form method="post" class="card"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <fieldset {{ 'disabled' if not current_user.is_admin }}>
+        <div class="card-header"><div><h3 class="card-title"><i class="fa-solid fa-scroll me-2"></i>Query logging</h3>
+          <p class="card-subtitle">Stream every query (or a sample) to a collector. Leave both empty to log nothing.</p></div></div>
+        <div class="card-body">
+          <div class="mb-2"><label class="form-label">dnstap collector (frame streams over TCP)</label>
+            <input class="form-control font-monospace" name="dnstap" value="{{ cfg.dnstap }}" placeholder="192.0.2.20:6000"></div>
+          <div class="mb-2"><label class="form-label">Protobuf collector</label>
+            <input class="form-control font-monospace" name="protobuf" value="{{ cfg.protobuf }}" placeholder="192.0.2.20:4242"></div>
+          <div class="row g-2 mb-2">
+            <div class="col"><label class="form-label">Sample, %</label><input class="form-control" name="sample" value="{{ cfg.sample }}"></div>
+            <div class="col"><label class="form-label">Identity</label><input class="form-control" name="identity" value="{{ cfg.identity }}"></div>
+          </div>
+          <label class="form-check"><input class="form-check-input" type="checkbox" name="responses" value="1" {{ 'checked' if cfg.responses }}><span class="form-check-label">Log responses too</span></label>
+        </div>
+        {% if current_user.is_admin %}<div class="card-footer"><button class="btn btn-primary"><i class="fa-solid fa-floppy-disk me-1"></i>Save and apply</button></div>{% endif %}
+        </fieldset>
+      </form>
+    </div>
+    <div class="col-lg-6">
+      <div class="card mb-3"><div class="card-header"><h3 class="card-title"><i class="fa-solid fa-chart-column me-2"></i>Prometheus</h3></div>
+        <div class="card-body">
+          {% if metrics_enabled %}
+            <p>Scrape these with the bearer token from <code>/var/lib/powerdns/secrets/metrics_token</code> (or your <code>METRICS_TOKEN</code>):</p>
+            <ul class="list-unstyled font-monospace small">{% for u in metrics_urls %}<li>{{ u }}</li>{% endfor %}</ul>
+            <pre class="small mb-0">- job_name: nomina
+  metrics_path: /metrics/dnsdist   # and /metrics/recursor, /metrics/authoritative
+  authorization:
+    credentials_file: /etc/prometheus/powerdns_token
+  static_configs:
+    - targets: ['dns.example.com:9191']</pre>
+          {% else %}
+            <p class="text-secondary mb-0">Set <code>METRICS_TOKEN</code> to enable the metrics endpoints.</p>
+          {% endif %}
+        </div></div>
+      <div class="card"><div class="card-header"><h3 class="card-title"><i class="fa-solid fa-gears me-2"></i>Set at start-up</h3></div>
+        <div class="card-body"><dl class="row mb-0">
+          <dt class="col-5">Carbon / Graphite</dt><dd class="col-7 font-monospace">{{ carbon or 'off (DNSDIST_CARBON_SERVER)' }}</dd>
+          <dt class="col-5">SNMP agent</dt><dd class="col-7">{{ snmp }} <span class="text-secondary">(DNSDIST_SNMP)</span></dd>
+        </dl></div></div>
+    </div>
+  </div>
+{% endblock %}

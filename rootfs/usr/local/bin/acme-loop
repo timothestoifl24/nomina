@@ -1,0 +1,85 @@
+#!/bin/bash
+# Obtains and renews the certificate for the encrypted DNS listeners with
+# lego, when ACME_DOMAINS and ACME_EMAIL are set. Otherwise it idles.
+#
+# The default challenge is DNS-01 against this stack's own PowerDNS: lego
+# writes the _acme-challenge TXT record through the local API, so nothing
+# extra has to be published -- as long as the zone is hosted here and its
+# nameservers are reachable from the CA. Alternatives:
+#
+#   ACME_CHALLENGE=http            HTTP-01 on port 80 (publish it)
+#   ACME_DNS_PROVIDER=cloudflare   any lego DNS provider, configured through
+#                                  that provider's own environment variables
+#
+# `lego run` both obtains and renews, so this loop simply runs it twice a day,
+# or at once when the panel's "Renew now" drops a trigger file.
+set -uo pipefail
+
+TLS=/var/lib/powerdns/tls
+ACME_DIR="$TLS/acme"
+LOG="$TLS/acme.log"
+TRIGGER="$TLS/renew-now"
+
+ACME_DOMAINS="${ACME_DOMAINS:-}"
+ACME_EMAIL="${ACME_EMAIL:-}"
+: "${ACME_CHALLENGE:=dns}"
+: "${ACME_DNS_PROVIDER:=pdns}"
+: "${ACME_SERVER:=letsencrypt}"
+: "${ACME_STAGING:=false}"
+: "${ACME_KEY_TYPE:=EC256}"
+: "${ACME_INTERVAL_HOURS:=12}"
+
+log() { printf '%s acme: %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$*" | tee -a "$LOG" >&2; }
+
+if [ -z "$ACME_DOMAINS" ]; then
+  # Not configured: nothing to do, but stay up so s6 does not restart us.
+  printf 'ACME is not configured (set ACME_DOMAINS and ACME_EMAIL).\n' > "$LOG"
+  chown root:webui "$LOG"; chmod 0640 "$LOG"
+  exec sleep infinity
+fi
+[ -n "$ACME_EMAIL" ] || { log "ACME_DOMAINS is set but ACME_EMAIL is not"; exec sleep infinity; }
+
+install -d -m 0750 -o root -g webui "$TLS" "$ACME_DIR"
+: > "$LOG"; chown root:webui "$LOG"; chmod 0640 "$LOG"
+
+case "${ACME_STAGING,,}" in 1|true|yes|on) server=letsencrypt-staging ;; *) server="$ACME_SERVER" ;; esac
+
+args=(run --accept-tos --email "$ACME_EMAIL" --path "$ACME_DIR" --server "$server"
+      --key-type "$ACME_KEY_TYPE" --domains "$ACME_DOMAINS"
+      --deploy-hook /usr/local/bin/acme-deploy --no-random-sleep)
+case "$ACME_CHALLENGE" in
+  dns)
+    args+=(--dns "$ACME_DNS_PROVIDER")
+    [ -n "${ACME_DNS_RESOLVERS:-}" ] && args+=(--dns.resolvers "$ACME_DNS_RESOLVERS")
+    if [ "$ACME_DNS_PROVIDER" = pdns ]; then
+      # The authoritative server's own API, on loopback.
+      export PDNS_API_URL="${PDNS_API_URL:-http://127.0.0.1:8081}"
+      export PDNS_API_KEY_FILE="${PDNS_API_KEY_FILE:-/var/lib/powerdns/secrets/pdns_api_key}"
+    fi
+    ;;
+  http) args+=(--http --http.address "${ACME_HTTP_ADDRESS:-:80}") ;;
+  *) log "ACME_CHALLENGE must be dns or http, not '$ACME_CHALLENGE'"; exec sleep infinity ;;
+esac
+
+# Give the authoritative server a moment on a fresh start.
+sleep 20
+while true; do
+  extra=()
+  if [ -e "$TRIGGER" ]; then
+    rm -f "$TRIGGER"
+    extra=(--renew-force)
+    log "renewal requested from the panel"
+  fi
+  log "running lego for ${ACME_DOMAINS} (${ACME_CHALLENGE}, ${server})"
+  if lego "${args[@]}" "${extra[@]}" >> "$LOG" 2>&1; then
+    log "certificate is current"
+  else
+    log "lego failed; see above. Retrying in an hour."
+    for _ in $(seq 60); do [ -e "$TRIGGER" ] && break; sleep 60; done
+    continue
+  fi
+  for _ in $(seq $((ACME_INTERVAL_HOURS * 60))); do
+    [ -e "$TRIGGER" ] && break
+    sleep 60
+  done
+done
