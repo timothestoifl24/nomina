@@ -237,3 +237,19 @@ def test_changes_are_serialized_across_workers(ctx, monkeypatch):
     )
     service._serialize()
     assert statements == [("SELECT pg_advisory_xact_lock(:key)", {"key": service._CONFIG_LOCK_KEY})]
+
+
+def test_a_list_is_downloaded_before_the_lock_is_taken(ctx, monkeypatch):
+    """A stalled remote list server must not hold up every other change."""
+    order = []
+    monkeypatch.setattr(service, "_serialize", lambda: order.append("lock"))
+    monkeypatch.setattr(service, "_fetch_blocklist", lambda item: order.append("fetch") or 3)
+    service.save_blocklist(
+        ctx["admin"], name="remote", source="url", url="https://lists.example/names.txt"
+    )
+    assert order == ["fetch", "lock"]
+
+    order.clear()
+    item = get_session().query(DnsdistBlocklist).filter_by(name="remote").one()
+    service.blocklist_op(ctx["admin"], item.id, "refresh")
+    assert order == ["fetch"]  # a refresh renders nothing, so it takes no lock

@@ -587,7 +587,6 @@ def save_blocklist(
     now and every ``refresh_hours``). A list that cannot be loaded is not saved.
     """
     require_admin(user, "traffic.blocklist_save")
-    _serialize()
     db = get_session()
     item = db.get(DnsdistBlocklist, item_id) if item_id else DnsdistBlocklist()
     if item is None:
@@ -618,6 +617,11 @@ def save_blocklist(
     except Exception as exc:  # noqa: BLE001
         db.rollback()
         raise UpstreamError(f"The list could not be loaded: {exc}", cause=exc) from exc
+    # Only now, with the download done: a remote list server that stalls must
+    # not hold the lock every other configuration change waits on. Nothing the
+    # render reads was loaded before this point except the list itself, so
+    # taking the lock late still renders on top of every other change.
+    _serialize()
     return _commit_and_apply(
         "blocklist_save", target=item.name, detail=f"{item.entry_count} names", via=via
     )
@@ -626,7 +630,11 @@ def save_blocklist(
 def blocklist_op(user: User, item_id: int, op: str, *, via: str = audit.VIA_UI) -> Outcome:
     """``op`` is ``delete``, ``toggle`` or ``refresh`` (reload the names now)."""
     require_admin(user, "traffic.blocklist_op")
-    _serialize()
+    if op in ("delete", "toggle"):
+        # A refresh downloads and then records the outcome without rendering
+        # anything, so it neither needs the lock nor may hold it while it waits
+        # on a remote server.
+        _serialize()
     db = get_session()
     item = db.get(DnsdistBlocklist, item_id)
     if item is None:
