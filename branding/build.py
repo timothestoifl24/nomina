@@ -89,8 +89,7 @@ def social_svg():
            f'<rect width="1280" height="640" fill="{NIGHT}"/><circle cx="1000" cy="320" r="300" fill="url(#glow)"/>',
            f'<g transform="translate(860 180) scale(4.375)">{icon_inner()}</g>',
            f'<g transform="translate({num(96 - vb[0]*k)} {num(280 - BASE*k)}) scale({k})">{wm_inner(LAV, PAPER)}</g>']
-    for txt, y, size, col in [("Authoritative DNS and forwarding", 372, 40, PAPER), ("with a friendly admin panel", 424, 40, PAPER),
-                              ("docker compose up -d", 510, 28, "#8E8CB8"), ("nomina.timothestoifl24.dev", 568, 24, "#6F6D99")]:
+    for txt, y, size, col in [("Authoritative DNS and forwarding", 372, 40, PAPER), ("with a friendly admin panel", 424, 40, PAPER)]:
         d, _ = med.text(txt, size, 96, y, -0.2 if size > 30 else 0)
         out.append(f'<path d="{d}" fill="{col}"/>')
     out.append("</svg>\n"); return "".join(out)
