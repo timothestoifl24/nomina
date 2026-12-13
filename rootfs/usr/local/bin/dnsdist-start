@@ -339,7 +339,7 @@ chmod 0640 "$CHECK"
 # panel's file, and nothing it contains may run as root. The real config no
 # longer executes it at parse time, so the root check below cannot either.
 check_managed() {
-  /command/s6-setuidgid webui /usr/bin/dnsdist --check-config -C "$CHECK" "$@"
+  /command/s6-setuidgid webui /usr/bin/dnsdist --check-config -C "$CHECK"
 }
 check_managed >/dev/null 2>&1 || {
   log "the panel's managed.lua does not load:"
