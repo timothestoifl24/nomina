@@ -725,7 +725,7 @@ jobs:
     name: Comment how to pull the image
     # After pr-comment, so a late removal can never delete the new comment.
     needs: [publish-pr]
-    if: always() && needs.publish-pr.result == 'success'
+    if: ${{ !cancelled() && needs.publish-pr.result == 'success' }}
     runs-on: ubuntu-24.04
     permissions:
       contents: read

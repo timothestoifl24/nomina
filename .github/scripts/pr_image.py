@@ -32,6 +32,7 @@ from dockerhub import (
 )
 
 MARKER = "<!-- nomina-pr-image -->"
+BOT = "github-actions[bot]"  # the author of comments posted with the workflow token
 DISPOSABLE = re.compile(r"^sha256-[0-9a-f]{64}(\.\w+)?$")
 
 
@@ -103,7 +104,12 @@ def comment_body(env: dict[str, str], deleted: bool) -> str:
 def image_comments(env: dict[str, str]) -> list[dict]:
     """The comments this script posted on the pull request."""
     url = f"{API}/repos/{env['REPOSITORY']}/issues/{env['PR_NUMBER']}/comments"
-    return [c for c in paginate(url, env["GH_TOKEN"]) if (c.get("body") or "").startswith(MARKER)]
+    # Written by the workflow's token: someone quoting the marker in their own comment is left alone.
+    return [
+        c
+        for c in paginate(url, env["GH_TOKEN"])
+        if (c.get("body") or "").startswith(MARKER) and (c.get("user") or {}).get("login") == BOT
+    ]
 
 
 def uncomment(env: dict[str, str], dry_run: bool) -> None:
