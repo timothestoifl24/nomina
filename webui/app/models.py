@@ -66,6 +66,12 @@ class User(Base):
     #: hands the role back to the group mapping.
     role_locked: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
 
+    #: Copied into every session at sign-in. Bumping it (logout, password
+    #: change, admin reset) makes every cookie issued before that stop
+    #: working: the session is a signed cookie, so this is the only handle
+    #: the server has on it.
+    session_version: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+
     #: The groups the directory or IdP reported at the last sign-in, newline
     #: separated. Kept purely so an administrator can see what the panel was
     #: given: "user is in the admin group but is not an admin" is otherwise

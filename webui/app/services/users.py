@@ -18,7 +18,7 @@ from ..config import AUTH_LOCAL, ROLE_ADMIN, ROLES
 from ..database import get_session
 from ..models import User, ZoneAccess
 from ..pdns import PdnsClient, PdnsError, canonical
-from ..security import hash_password, password_problems
+from ..security import hash_password, invalidate_sessions, keep_this_session, password_problems
 from ._common import Outcome, require_admin
 from .errors import Conflict, NotFound, UpstreamError, ValidationError
 
@@ -175,9 +175,14 @@ def update_user(
                 db.rollback()
                 raise ValidationError(problems)
             user.password_hash = hash_password(new_password)
+            # A reset is how an administrator locks out whoever has the old
+            # password, so it must end that person's open sessions too.
+            invalidate_sessions(user)
             changes.append("password reset")
 
     db.commit()
+    if user.id == actor.id:
+        keep_this_session(user)
     audit.record(
         "user.update",
         target=user.username,

@@ -15,6 +15,7 @@ from flask import (
     current_app,
     flash,
     g,
+    has_request_context,
     redirect,
     request,
     session,
@@ -31,6 +32,7 @@ log = logging.getLogger(__name__)
 SESSION_USER_ID = "uid"
 SESSION_AUTH_TIME = "auth_time"
 SESSION_CSRF = "csrf"
+SESSION_VERSION = "sv"
 
 #: Methods that change state and therefore need a CSRF token.
 UNSAFE_METHODS = frozenset({"POST", "PUT", "PATCH", "DELETE"})
@@ -96,6 +98,7 @@ def login_user(user: User) -> None:
     session.clear()
     session[SESSION_USER_ID] = user.id
     session[SESSION_AUTH_TIME] = int(time.time())
+    session[SESSION_VERSION] = user.session_version or 0
     session[SESSION_CSRF] = secrets.token_urlsafe(32)
     session.permanent = True
     g.current_user = user
@@ -105,7 +108,27 @@ def login_user(user: User) -> None:
     db.commit()
 
 
+def invalidate_sessions(user: User) -> None:
+    """Make every session ``user`` has open stop working. The caller commits."""
+    user.session_version = (user.session_version or 0) + 1
+
+
+def keep_this_session(user: User) -> None:
+    """After :func:`invalidate_sessions`, keep the current browser signed in."""
+    if has_request_context() and session.get(SESSION_USER_ID) == user.id:
+        session[SESSION_VERSION] = user.session_version
+
+
 def logout_user() -> None:
+    """End the session -- and every other one of this user's.
+
+    Clearing the cookie alone would leave a copied cookie valid until it
+    expires, so signing out bumps the user's session version as well.
+    """
+    user = current_user()
+    if user is not None:
+        invalidate_sessions(user)
+        get_session().commit()
     session.clear()
     g.pop("current_user", None)
 
@@ -123,6 +146,11 @@ def current_user() -> User | None:
         if user is not None and not user.is_active:
             # Deactivated mid-session: drop the session rather than serve them.
             log.info("session for deactivated user %s rejected", user.username)
+            session.clear()
+            user = None
+        elif user is not None and session.get(SESSION_VERSION) != (user.session_version or 0):
+            # Signed out, or the password changed, after this cookie was issued.
+            log.info("stale session for %s rejected", user.username)
             session.clear()
             user = None
         elif user is None:

@@ -12,6 +12,19 @@ from their labels. Upgrade instructions live in
 
 ## [Unreleased]
 
+### Security
+
+- Signing in through a second identity provider with an existing account's
+  username no longer takes that account over.
+- `DNS_NAT_SOURCE`: name the address a container runtime rewrites clients to
+  (Docker Desktop, Podman machine, rootless port forwarders) so it never gets
+  recursion or a rate-limit exemption. See "Source NAT" in the setup guide.
+- dnsdist no longer runs the panel-written `managed.lua` as root.
+- Renaming a record can no longer lose it when PowerDNS rejects the new set.
+- Signing out, changing your password, or an administrator resetting it now
+  ends every other session of that account, including copied cookies.
+  **Everyone is signed out once after upgrading.**
+
 ## [1.0.0] — unreleased
 
 First release of Nomina, the successor to PowerDNS Admin 1.x (that project is
