@@ -156,6 +156,26 @@ satisfied, the old volume can go:
 docker volume rm powerdns_pgdata
 ```
 
+## Upgrading to the next release (security fixes)
+
+Two changes can lock you out of the panel if you miss them.
+
+- **The panel listens on loopback only.** `WEBUI_BIND_ADDRESS` now defaults to
+  `127.0.0.1`, because the panel speaks plain HTTP. Behind a reverse proxy on
+  the same host, nothing changes. If you opened `http://your-server:9191`
+  directly, either put a TLS proxy in front
+  ([Behind a reverse proxy](setup/index.md#behind-a-reverse-proxy)), use
+  `ssh -L 9191:127.0.0.1:9191 you@your-server`, or — on a network you trust —
+  set `WEBUI_BIND_ADDRESS` in `.env` to the host's LAN address.
+- **Everyone is signed out once.** Sessions now carry a version that signing
+  out and password changes bump; sessions from before the upgrade have none.
+  The panel adds `users.session_version` and a `login_failures` table at
+  start-up.
+
+Also new: `DNS_NAT_SOURCE` (see
+[Source NAT](setup/index.md#source-nat-when-every-client-looks-private)) and
+`LOGIN_MAX_ATTEMPTS_PER_IP`.
+
 ## Upgrading to v1.0.1
 
 This one changes which server answers on port 53, so read it before pulling.

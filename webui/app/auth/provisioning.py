@@ -12,7 +12,7 @@ import re
 from sqlalchemy import func, select
 
 from .. import audit
-from ..config import AUTH_LOCAL, GroupRoleMap
+from ..config import AUTH_LOCAL, AUTH_OAUTH, GroupRoleMap
 from ..database import get_session
 from ..models import User, utcnow
 
@@ -86,6 +86,28 @@ def _group_summary(groups: list[str]) -> str:
     return "\n".join(list(seen)[:MAX_RECORDED_GROUPS])
 
 
+def _may_link_by_name(user: User, claim: IdentityClaim) -> bool:
+    """Whether an account found only by username may be used for ``claim``.
+
+    Only when it came from the same sign-in source and provider. Rows from
+    before providers were recorded (empty ``auth_provider``) still link on the
+    source alone. For OAuth the subject must also agree when both are known:
+    ``sub`` is stable there, so a different one is a different person who
+    re-registered the name. LDAP DNs change when a user moves OU and SAML
+    NameIDs may be transient, so for those the provider check is the limit.
+    """
+    if user.auth_source != claim.auth_source:
+        return False
+    if user.auth_provider and user.auth_provider != claim.provider:
+        return False
+    return not (
+        claim.auth_source == AUTH_OAUTH
+        and user.external_id
+        and claim.external_id
+        and user.external_id != claim.external_id
+    )
+
+
 def resolve_identity(claim: IdentityClaim, roles: GroupRoleMap) -> User:
     """Find or create the user for ``claim``, applying the role mapping.
 
@@ -129,6 +151,23 @@ def resolve_identity(claim: IdentityClaim, roles: GroupRoleMap) -> User:
             raise ProvisioningError(
                 f"A local account named {username!r} already exists. An administrator "
                 "must rename or remove it before this name can be used for single sign-on."
+            )
+        if user is not None and not _may_link_by_name(user, claim):
+            # Same name, different identity. Merging them would hand the
+            # existing account -- its zone grants and any pinned role -- to
+            # whoever registered the name at another provider.
+            # Only the stored account is described: nothing taken from the
+            # sign-in attempt reaches the log.
+            log.warning(
+                "refused a sign-in that matched account id=%s by name only; "
+                "that account belongs to %s/%s",
+                user.id,
+                user.auth_source,
+                user.auth_provider or "-",
+            )
+            raise ProvisioningError(
+                f"An account named {username!r} already exists for another sign-in method. "
+                "An administrator must rename or remove it before this name can be used here."
             )
 
     if user is None:

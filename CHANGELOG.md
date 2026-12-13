@@ -12,6 +12,34 @@ from their labels. Upgrade instructions live in
 
 ## [Unreleased]
 
+### Security
+
+- Signing in through a second identity provider with an existing account's
+  username no longer takes that account over.
+- `DNS_NAT_SOURCE`: name the address a container runtime rewrites clients to
+  (Docker Desktop, Podman machine, rootless port forwarders) so it never gets
+  recursion or a rate-limit exemption. See "Source NAT" in the setup guide.
+- dnsdist no longer runs the panel-written `managed.lua` as root.
+- Renaming a record can no longer lose it when PowerDNS rejects the new set.
+- Signing out, changing your password, or an administrator resetting it now
+  ends every other session of that account, including copied cookies.
+  **Everyone is signed out once after upgrading.**
+- The sign-in and API-token throttles now keep their counts in the database,
+  so the limits are exact across gunicorn workers (they were per worker), and
+  a new per-address budget, `LOGIN_MAX_ATTEMPTS_PER_IP` (default 50), stops
+  password spraying across many usernames.
+- **The panel now listens on `127.0.0.1` by default** (`WEBUI_BIND_ADDRESS`):
+  it speaks plain HTTP, so the old `0.0.0.0` default sent passwords and
+  session cookies across the network in clear text. Use a TLS reverse proxy
+  or an SSH tunnel, or set `WEBUI_BIND_ADDRESS` deliberately. See Upgrading.
+- ACME renewals no longer fail after the first deploy: the fallback no longer
+  picks up its own `live.crt` and copies it onto itself.
+- Racing session invalidations (a password change against an admin reset)
+  can no longer reuse a version and leave a session alive.
+- The panel can no longer read the PowerDNS database password, and no longer
+  receives the database superuser credentials (`DB_ADMIN_PASSWORD`,
+  `POSTGRES_PASSWORD`) or, after start-up, `BOOTSTRAP_ADMIN_PASSWORD`.
+
 ## [1.0.0] — unreleased
 
 First release of Nomina, the successor to PowerDNS Admin 1.x (that project is

@@ -14,6 +14,7 @@ from datetime import UTC, datetime
 from sqlalchemy import (
     Boolean,
     DateTime,
+    Float,
     ForeignKey,
     Index,
     Integer,
@@ -65,6 +66,12 @@ class User(Base):
     #: every sign-in; this pins it so the manual choice survives. Clearing it
     #: hands the role back to the group mapping.
     role_locked: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+
+    #: Copied into every session at sign-in. Bumping it (logout, password
+    #: change, admin reset) makes every cookie issued before that stop
+    #: working: the session is a signed cookie, so this is the only handle
+    #: the server has on it.
+    session_version: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
 
     #: The groups the directory or IdP reported at the last sign-in, newline
     #: separated. Kept purely so an administrator can see what the panel was
@@ -559,3 +566,17 @@ __all__ = [
     "ROLE_USER",
     "utcnow",
 ]
+
+
+class LoginFailure(Base):
+    """Failed sign-ins per throttle key, shared by every gunicorn worker.
+
+    The key is a hash, never the username itself: people type passwords into
+    the username field often enough that storing it would keep them.
+    """
+
+    __tablename__ = "login_failures"
+
+    key: Mapped[str] = mapped_column(String(64), primary_key=True)
+    count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    last_failure: Mapped[float] = mapped_column(Float, nullable=False, default=0.0, index=True)

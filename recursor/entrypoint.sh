@@ -43,6 +43,15 @@ resolve_secret RECURSOR_API_KEY
 # 0.0.0.0/0 turns the container into an open resolver.
 : "${RECURSOR_ALLOW_FROM:=127.0.0.0/8,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,::1/128,fc00::/7,fe80::/10}"
 : "${RECURSOR_PROXY_PROTOCOL_FROM:=}"
+# Behind source NAT (Docker Desktop, Podman machine, rootless port forwarders)
+# every outside client arrives from the runtime's own address, which usually
+# sits inside a private range above. Negate those so they never get recursion.
+if [ -n "${DNS_NAT_SOURCE:-}" ]; then
+  for nat_source in ${DNS_NAT_SOURCE//,/ }; do
+    RECURSOR_ALLOW_FROM+=",!${nat_source}"
+  done
+  unset nat_source
+fi
 : "${RECURSOR_DNSSEC:=process-no-validate}"
 : "${RECURSOR_NEGATIVE_TRUSTANCHORS:=}"
 : "${RECURSOR_WEBSERVER_ADDRESS:=0.0.0.0}"

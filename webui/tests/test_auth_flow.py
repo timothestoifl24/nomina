@@ -183,6 +183,46 @@ class TestProvisioning:
         ):
             resolve_identity(claim, GroupRoleMap(default_role=ROLE_USER))
 
+    def test_other_provider_cannot_take_over_by_username(self, app):
+        """A same-named login at a second IdP must not inherit the account."""
+        roles = GroupRoleMap(admin_groups=("dns-admins",), default_role=ROLE_USER)
+        with app.test_request_context():
+            victim = resolve_identity(
+                IdentityClaim("alice", AUTH_LDAP, "ldap", "uid=alice", groups=["dns-admins"]),
+                roles,
+            )
+            victim_id = victim.id
+            for attacker in (
+                IdentityClaim("alice", AUTH_OAUTH, "github", "gh-666", groups=["staff"]),
+                IdentityClaim("alice", AUTH_LDAP, "other-ldap", "uid=alice", groups=["staff"]),
+            ):
+                with pytest.raises(ProvisioningError, match="another sign-in method"):
+                    resolve_identity(attacker, roles)
+            get_session().rollback()
+            user = get_session().get(User, victim_id)
+            assert user.auth_provider == "ldap"
+            assert user.external_id == "uid=alice"
+            assert user.role == ROLE_ADMIN
+
+    def test_reused_oauth_name_with_new_subject_is_refused(self, app):
+        roles = GroupRoleMap(default_role=ROLE_USER)
+        with app.test_request_context():
+            resolve_identity(IdentityClaim("bob", AUTH_OAUTH, "kc", "sub-1"), roles)
+            with pytest.raises(ProvisioningError, match="another sign-in method"):
+                resolve_identity(IdentityClaim("bob", AUTH_OAUTH, "kc", "sub-2"), roles)
+
+    def test_ldap_user_moved_to_another_ou_still_signs_in(self, app):
+        roles = GroupRoleMap(default_role=ROLE_USER)
+        with app.test_request_context():
+            first = resolve_identity(
+                IdentityClaim("carol", AUTH_LDAP, "ldap", "uid=carol,ou=a,dc=x"), roles
+            )
+            moved = resolve_identity(
+                IdentityClaim("carol", AUTH_LDAP, "ldap", "uid=carol,ou=b,dc=x"), roles
+            )
+            assert first.id == moved.id
+            assert moved.external_id == "uid=carol,ou=b,dc=x"
+
     def test_deactivated_external_user_is_refused(self, app):
         claim = IdentityClaim("someone", AUTH_LDAP, "ldap", "uid=someone", groups=["staff"])
         roles = GroupRoleMap(default_role=ROLE_USER)

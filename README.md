@@ -42,7 +42,9 @@ curl -fsSLO https://raw.githubusercontent.com/timothestoifl24/nomina/main/compos
 docker compose up -d
 ```
 
-Open <http://localhost:9191> and follow the **setup wizard**. It asks for a
+Open <http://localhost:9191> (on a remote server, through
+`ssh -L 9191:127.0.0.1:9191 you@server`: the panel only listens on loopback)
+and follow the **setup wizard**. It asks for a
 one-time setup token, which the container printed when it started:
 
 ```bash

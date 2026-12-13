@@ -10,4 +10,6 @@ echo "webui: preparing database"
 python -m app.cli init
 
 echo "webui: starting $*"
-exec "$@"
+# The first administrator's password is only needed by init above; the
+# long-running server has no business holding it.
+exec env -u BOOTSTRAP_ADMIN_PASSWORD -u BOOTSTRAP_ADMIN_PASSWORD_FILE "$@"

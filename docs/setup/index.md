@@ -42,7 +42,21 @@ write unless you want to change a setting.
 ## The setup wizard
 
 Open <http://localhost:9191>. A fresh install has no users yet, so every page
-leads to the **setup wizard**:
+leads to the **setup wizard**.
+
+The panel only listens on the host's loopback address: it speaks plain HTTP,
+and a password typed into it should not cross the network in clear text. On a
+remote server, tunnel to it:
+
+```bash
+ssh -L 9191:127.0.0.1:9191 you@your-server   # then open http://localhost:9191
+```
+
+For everyday remote use, put it [behind a reverse proxy](#behind-a-reverse-proxy)
+with TLS. On a private network you trust, `WEBUI_BIND_ADDRESS` in `.env` can
+name the host's LAN address instead.
+
+The wizard:
 
 1. **Create your administrator.** The wizard asks for a *setup token* first.
    It is printed in the container log when the container starts:
@@ -269,12 +283,9 @@ server {
 }
 ```
 
-Then bind the panel to the loopback interface so it is only reachable through
-the proxy — in `.env`:
-
-```bash
-WEBUI_BIND_ADDRESS=127.0.0.1
-```
+The panel already listens on the loopback interface only
+(`WEBUI_BIND_ADDRESS=127.0.0.1`, the default), so it is reachable through the
+proxy and nowhere else. Leave it that way.
 
 ## Exposing it to the internet
 
@@ -296,6 +307,37 @@ If these nameservers are going to be public, a few things change:
   `DNSDIST_MAX_QPS_PER_IP` (50/s per client) on that public path, which is
   what keeps the server from being useful for amplification. Raise it if a
   large resolver legitimately queries you harder.
+- **Check that the container sees real client addresses** — see below.
+
+### Source NAT: when every client looks private
+
+`RECURSOR_ALLOW_FROM` and the rate limit's exemptions both trust the client's
+address. Some runtimes rewrite that address on published ports, so every
+outside client arrives from one internal address, usually inside
+`192.168.0.0/16` or `10.0.0.0/8`. These include Docker Desktop, Podman machine
+on macOS and Windows, and rootless Docker or Podman with the default port
+forwarder. With the default settings that makes the server an **open resolver
+with no rate limit**.
+
+To check, query the published port from another machine and look at the
+address PowerDNS logged:
+
+```bash
+dig @your-server example.com +norecurse     # from another host
+docker compose logs app | grep -i client     # which address did it see?
+```
+
+If it shows an internal address rather than the other machine's, name that
+address in `DNS_NAT_SOURCE` (comma separated):
+
+```bash
+DNS_NAT_SOURCE=192.168.127.1
+```
+
+That address then never gets recursion and is never exempt from the rate
+limit. It cannot recover the real client addresses, though: behind this kind of
+NAT all clients share one limit. For a public nameserver, prefer a runtime that
+preserves source addresses (rootful Docker or Podman with netavark).
 
 ## Where things live
 

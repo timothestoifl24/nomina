@@ -524,3 +524,57 @@ class TestLinkedPtrRecords:
         )
         with app.app_context():
             assert get_session().query(ReverseLink).count() == 0
+
+
+class TestAtomicRename:
+    """A rename's delete and write must succeed or fail together."""
+
+    def test_rename_is_a_single_patch(self, client, users, login, token, pdns, zone):
+        login("operator")
+        before = len(pdns.requests)
+        save_record(
+            client,
+            token,
+            name="web",
+            type="A",
+            ttl="3600",
+            content="192.0.2.1",
+            original_name="www",
+            original_type="A",
+        )
+        patches = [r for r in pdns.requests[before:] if r[0] == "PATCH"]
+        assert len(patches) == 1
+        assert pdns.rrset("example.com", "www.example.com.", "A") is None
+        assert pdns.rrset("example.com", "web.example.com.", "A") is not None
+
+    def test_rejected_rename_keeps_the_original(
+        self, client, users, login, token, pdns, zone, monkeypatch
+    ):
+        """PowerDNS applies a PATCH all-or-nothing; a rejection must not lose data."""
+        from fake_pdns import FakeResponse
+
+        real_route = pdns._route
+
+        def rejecting_route(method, path, kwargs):
+            body = kwargs.get("json") or {}
+            if method == "PATCH" and any(
+                change.get("changetype") == "REPLACE" for change in body.get("rrsets", [])
+            ):
+                return FakeResponse(422, {"error": "simulated rejection"})
+            return real_route(method, path, kwargs)
+
+        monkeypatch.setattr(pdns, "_route", rejecting_route)
+        login("operator")
+        save_record(
+            client,
+            token,
+            name="web",
+            type="A",
+            ttl="3600",
+            content="192.0.2.1",
+            original_name="www",
+            original_type="A",
+        )
+        kept = pdns.rrset("example.com", "www.example.com.", "A")
+        assert kept is not None
+        assert kept["records"][0]["content"] == "192.0.2.1"

@@ -20,6 +20,8 @@ from ..security import (
     current_user,
     flash_errors,
     hash_password,
+    invalidate_sessions,
+    keep_this_session,
     login_required,
     password_problems,
     verify_password,
@@ -172,7 +174,10 @@ def change_password():
         return redirect(url_for("profile.index", _anchor=_PASSWORD_ANCHOR))
 
     user.password_hash = hash_password(new)
+    # Anyone holding an older cookie is signed out; this browser stays in.
+    invalidate_sessions(user)
     get_session().commit()
+    keep_this_session(user)
     audit.record("profile.password_change", target=user.username, actor=user)
     flash("Your password has been changed.", "success")
     return redirect(url_for("profile.index"))

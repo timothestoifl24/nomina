@@ -177,11 +177,11 @@ def save_record(
 
     try:
         # A rename is a delete of the old set plus a write of the new one;
-        # PowerDNS has no rename operation.
+        # PowerDNS has no rename operation. Both go in one PATCH so a rejected
+        # write leaves the original set in place.
         if original_name and original_type:
             original_absolute = absolute_name(original_name, zone_name)
             if (original_absolute, original_type) != (name, rtype):
-                client.delete_rrset(zone_id, original_absolute, original_type)
                 previous_pair = (original_absolute, original_type)
 
         client.replace_rrset(
@@ -193,6 +193,7 @@ def save_record(
             disabled=disabled,
             comment=comment,
             account=user.username,
+            replaces=previous_pair,
         )
     except PdnsError as exc:
         log.error("could not save %s %s in %s: %s", rtype, name, zone_id, exc)

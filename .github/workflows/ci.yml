@@ -198,8 +198,16 @@ jobs:
           fi
           # The panel's OS user reads its own role password, and only through
           # the group: the files are not world-readable.
-          docker compose exec -T app stat -c '%a %U:%G %n' /var/lib/powerdns/secrets/pdns_db_password \
+          docker compose exec -T app stat -c '%a %U:%G %n' /var/lib/powerdns/secrets/webui_db_password \
             | tee /dev/stderr | grep -q '^640 root:webui '
+          # PowerDNS's role password is root's alone: the panel must not be
+          # able to write PowerDNS's tables directly.
+          docker compose exec -T app stat -c '%a %U:%G %n' /var/lib/powerdns/secrets/pdns_db_password \
+            | tee /dev/stderr | grep -q '^640 root:root '
+          if docker compose exec -T app s6-setuidgid webui cat /var/lib/powerdns/secrets/pdns_db_password >/dev/null 2>&1; then
+            echo "::error::the panel's user can read pdns_db_password"
+            exit 1
+          fi
           # The setup token is printed for the operator.
           # To a file first: `grep -q` stops reading at the first match, and
           # under pipefail the broken pipe fails `compose logs` (exit 255).

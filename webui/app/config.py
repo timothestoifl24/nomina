@@ -554,6 +554,10 @@ def build_config() -> dict:
         "DNSDIST_BINARY": env_str("DNSDIST_BINARY", "/usr/bin/dnsdist"),
         "TLS_DIR": env_str("TLS_DIR", "/var/lib/powerdns/tls"),
         # Who gets recursion; also the default exemption from dynamic blocks.
+        # Addresses the container runtime rewrites outside clients to (source
+        # NAT: Docker Desktop, Podman machine, rootless port forwarders). They
+        # never get recursion and are never exempt from rate limiting.
+        "DNS_NAT_SOURCE": env_list("DNS_NAT_SOURCE", ()),
         "RECURSOR_ALLOW_FROM": env_list(
             "RECURSOR_ALLOW_FROM",
             (
@@ -596,6 +600,10 @@ def build_config() -> dict:
         # Brute-force protection on the local login form
         "LOGIN_MAX_ATTEMPTS": env_int("LOGIN_MAX_ATTEMPTS", 10),
         "LOGIN_LOCKOUT_SECONDS": env_int("LOGIN_LOCKOUT_SECONDS", 300),
+        # Failed sign-ins from one address across all usernames; 0 turns it
+        # off. Behind a proxy, set TRUSTED_PROXY_COUNT or every client shares
+        # the proxy's address and this budget.
+        "LOGIN_MAX_ATTEMPTS_PER_IP": env_int("LOGIN_MAX_ATTEMPTS_PER_IP", 50),
         # First-run bootstrap of the initial administrator
         "BOOTSTRAP_ADMIN_USERNAME": env_str("BOOTSTRAP_ADMIN_USERNAME", "admin"),
         "BOOTSTRAP_ADMIN_PASSWORD": env_secret("BOOTSTRAP_ADMIN_PASSWORD"),

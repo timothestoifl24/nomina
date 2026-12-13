@@ -25,7 +25,9 @@ from ..auth.ldap_auth import LdapAuthError
 from ..auth.ldap_auth import authenticate as ldap_authenticate
 from ..auth.store import effective_auth_config
 from ..security import (
+    ANY_USER,
     current_user,
+    get_address_throttle,
     get_throttle,
     login_user,
     logout_user,
@@ -65,12 +67,16 @@ def login():
         password = request.form.get("password") or ""
         remote_addr = request.remote_addr or "unknown"
         throttle = get_throttle()
+        address_throttle = get_address_throttle()
 
         if not username or not password:
             flash("Enter both a username and a password.", "danger")
             return render_template("login.html", next_url=next_url, username=username), 400
 
-        locked_for = throttle.is_locked(username, remote_addr)
+        locked_for = max(
+            throttle.is_locked(username, remote_addr),
+            address_throttle.is_locked(ANY_USER, remote_addr),
+        )
         if locked_for:
             minutes = max(1, round(locked_for / 60))
             flash(
@@ -108,6 +114,9 @@ def login():
 
         if user is None:
             throttle.record_failure(username, remote_addr)
+            # Not reset by a later success: one valid account must not let a
+            # sprayer clear the address's count.
+            address_throttle.record_failure(ANY_USER, remote_addr)
             log.info("failed login for %r from %s", username, remote_addr)
             audit.record("login.failed", target=username, success=False)
             flash(BAD_CREDENTIALS, "danger")

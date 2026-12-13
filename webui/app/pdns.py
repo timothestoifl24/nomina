@@ -334,11 +334,16 @@ class PdnsClient(ApiClient):
         disabled: bool = False,
         comment: str = "",
         account: str = "",
+        replaces: tuple[str, str] | None = None,
     ) -> None:
         """Create or overwrite one record set.
 
         PowerDNS PATCH semantics are per-rrset replace: whatever is sent becomes
         the complete set for that (name, type) pair.
+
+        ``replaces`` is the (name, type) of a set this one renames. Its delete
+        goes in the same PATCH, which PowerDNS applies all-or-nothing, so a
+        rejected write cannot leave the old set already gone.
         """
         rrset: dict[str, Any] = {
             "name": canonical(name),
@@ -357,7 +362,12 @@ class PdnsClient(ApiClient):
             # An empty list clears any existing comment; omitting the key would
             # leave a stale comment attached to the new content.
             rrset["comments"] = []
-        self._patch_rrsets(zone_id, [rrset])
+        changes: list[dict[str, Any]] = [rrset]
+        if replaces is not None:
+            old_name, old_type = canonical(replaces[0]), replaces[1].upper()
+            if (old_name, old_type) != (rrset["name"], rrset["type"]):
+                changes.insert(0, {"name": old_name, "type": old_type, "changetype": "DELETE"})
+        self._patch_rrsets(zone_id, changes)
 
     def delete_rrset(self, zone_id: str, name: str, rtype: str) -> None:
         self._patch_rrsets(

@@ -439,3 +439,28 @@ class TestListUrlGuard:
         manager = adapter.proxy_manager_for("http://proxy.test:3128")
         assert manager.connection_pool_kw["server_hostname"] == "lists.example.com"
         assert manager.connection_pool_kw["assert_hostname"] == "lists.example.com"
+
+
+class TestNatSources:
+    """DNS_NAT_SOURCE: a rewritten client address is never trusted as private."""
+
+    def test_nat_source_is_carved_out_of_recursion(self):
+        lua = dm.render(state(recursive_networks=["192.168.0.0/16"], nat_sources=["192.168.127.1"]))
+        assert 'pdnsRecursive:addMask("!" .. m)' in lua
+        assert '"192.168.127.1/32"' in lua
+
+    def test_nat_source_is_rate_limited_despite_exclusions(self):
+        settings = dm.merged_settings({})
+        settings["dynblocks"].update(enabled=True, query_rate=50, exclude=["192.168.0.0/16"])
+        lua = dm.render(state(settings=settings, nat_sources=["192.168.127.1", "fd00::1"]))
+        assert 'pdnsDynBlocks:excludeRange({"192.168.0.0/16"})' in lua
+        assert 'pdnsDynBlocks:includeRange({"192.168.127.1/32", "fd00::1/128"})' in lua
+
+    def test_no_nat_source_renders_nothing_extra(self):
+        lua = dm.render(state())
+        assert "includeRange" not in lua
+        assert '"!"' not in lua
+
+    def test_bad_nat_source_is_rejected(self):
+        with pytest.raises(dm.ManagedConfigError, match="DNS_NAT_SOURCE"):
+            dm.render(state(nat_sources=["10.0.0.0/8"]))
