@@ -12,9 +12,10 @@ export default {
   extends: DefaultTheme,
   Layout: () =>
     h(DefaultTheme.Layout, null, {
-      // Visible on desktop and in the mobile menu, on both builds.
+      // Desktop: in the nav bar. Mobile: a "Version" row under Appearance in the menu
+      // (the bar copy hides below 768px; custom.css moves the row above the social links).
       'nav-bar-content-before': () => h(ChannelSwitch),
-      'nav-screen-content-before': () => h(ChannelSwitch),
+      'nav-screen-content-after': () => h(ChannelSwitch, { variant: 'screen' }),
     }),
   enhanceApp({ app }) {
     app.component('ApiReference', ApiReference)

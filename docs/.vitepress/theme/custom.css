@@ -104,3 +104,13 @@
   line-height: inherit;
   margin: 0;
 }
+
+/* Mobile menu: show the "Version" row (nav-screen-content-after) right under
+   Appearance, before the social links, like the other menu controls. */
+.VPNavScreen .container {
+  display: flex;
+  flex-direction: column;
+}
+.VPNavScreen .container > .social-links {
+  order: 1;
+}
