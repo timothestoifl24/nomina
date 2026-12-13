@@ -21,7 +21,7 @@ const isDev = computed(() => site.value.base.startsWith('/dev'))
   display: flex;
   gap: 2px;
   padding: 2px;
-  margin-right: 12px;
+  margin: 0 12px 0 28px;
   border: 1px solid var(--vp-c-divider);
   border-radius: 999px;
   font-size: 12px;
