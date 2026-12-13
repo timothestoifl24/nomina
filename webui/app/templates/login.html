@@ -8,10 +8,7 @@
   <link rel="stylesheet" href="{{ url_for('static', filename='vendor/tabler/tabler.min.css') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='vendor/fontawesome/css/all.min.css') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}">
-  <link rel="icon" href="{{ url_for('static', filename='img/favicon.svg') }}" type="image/svg+xml">
-  <link rel="alternate icon" href="{{ url_for('static', filename='img/favicon.ico') }}" sizes="48x48">
-  <link rel="apple-touch-icon" href="{{ url_for('static', filename='img/apple-touch-icon.png') }}">
-  <meta name="theme-color" content="#1B1B3A">
+  {% include 'partials/brand_head.html' %}
   <script src="{{ url_for('static', filename='vendor/tabler/tabler-theme.min.js') }}"></script>
 </head>
 <body class="brand brand-auth d-flex flex-column">

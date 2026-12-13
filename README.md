@@ -8,17 +8,17 @@
 </p>
 
 <p align="center">
-  Authoritative DNS, forwarding and DNSSEC with a friendly admin panel —<br>
+  Authoritative DNS, forwarding and DNSSEC with a web admin panel for zones, records and DNSSEC —<br>
   PowerDNS, dnsdist and PostgreSQL in one container for amd64 and arm64,<br>
   started with one command — or pointed at the PostgreSQL you already run.
 </p>
 
 <p align="center">
-  <a href="https://github.com/timothestoifl24/nomina/releases"><img alt="Release" src="https://img.shields.io/github/v/release/timothestoifl24/nomina?color=2F5BEA&label=release"></a>
-  <a href="https://hub.docker.com/r/timothestoifl24/nomina"><img alt="Docker pulls" src="https://img.shields.io/docker/pulls/timothestoifl24/nomina?color=14B8A6&logo=docker&logoColor=white"></a>
+  <a href="https://github.com/timothestoifl24/nomina/releases"><img alt="Release" src="https://img.shields.io/github/v/release/timothestoifl24/nomina?color=3D348B&label=release"></a>
+  <a href="https://hub.docker.com/r/timothestoifl24/nomina"><img alt="Docker pulls" src="https://img.shields.io/docker/pulls/timothestoifl24/nomina?color=3D348B&logo=docker&logoColor=white"></a>
   <a href="https://github.com/timothestoifl24/nomina/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/timothestoifl24/nomina/actions/workflows/ci.yml/badge.svg"></a>
-  <img alt="amd64 | arm64" src="https://img.shields.io/badge/arch-amd64%20%7C%20arm64-0F172A">
-  <a href="LICENSE"><img alt="GPL-3.0" src="https://img.shields.io/badge/license-GPL--3.0-0F172A"></a>
+  <img alt="amd64 | arm64" src="https://img.shields.io/badge/arch-amd64%20%7C%20arm64-1B1B3A">
+  <a href="LICENSE"><img alt="GPL-3.0" src="https://img.shields.io/badge/license-GPL--3.0-1B1B3A"></a>
 </p>
 
 <p align="center">

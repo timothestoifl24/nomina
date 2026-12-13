@@ -1,6 +1,6 @@
 ---
 layout: home
-title: Self-hosted authoritative DNS with a friendly admin panel
+title: Self-hosted authoritative DNS with a web admin panel
 
 hero:
   name: Nomina
