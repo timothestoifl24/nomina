@@ -14,7 +14,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/timothestoifl24/nomina/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/timothestoifl24/nomina?style=for-the-badge&color=3D348B&label=release"></a>
+  <a href="https://github.com/timothestoifl24/nomina/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/timothestoifl24/nomina?style=for-the-badge&label=version&color=3D348B&logo=github&logoColor=white"></a>
   <a href="https://hub.docker.com/r/timothestoifl24/nomina"><img alt="Docker pulls" src="https://img.shields.io/docker/pulls/timothestoifl24/nomina?style=for-the-badge&color=3D348B&logo=docker&logoColor=white"></a>
   <img alt="Architectures: amd64 | arm64" src="https://img.shields.io/badge/arch-amd64%20%7C%20arm64-1B1B3A?style=for-the-badge">
   <a href="LICENSE"><img alt="License: GPL-3.0" src="https://img.shields.io/badge/license-GPL--3.0-1B1B3A?style=for-the-badge"></a>
