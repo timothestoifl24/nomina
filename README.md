@@ -53,32 +53,28 @@ PostgreSQL you already run.
 
 ## <img src=".github/readme/rocket.svg" alt="" height="20" align="top"> Quick Setup
 
-1. [Install Docker](https://docs.docker.com/get-docker/) (or Podman) with the Compose plugin
-2. Download the Compose file and bring up your stack:
+1. [Install Docker](https://docs.docker.com/get-docker/) with the Compose plugin, or Podman with
+   `podman compose`. On Windows, run the commands below in [WSL](https://learn.microsoft.com/windows/wsl/install).
+2. Create a folder, get the Compose file, generate the secrets and start the stack:
 
 ```bash
-mkdir nomina && cd nomina
+mkdir -p nomina && cd nomina
 curl -fsSLO https://raw.githubusercontent.com/timothestoifl24/nomina/main/compose.yml
+# Nothing to generate: Nomina creates every password and API key on its first start.
 docker compose up -d
 ```
 
-3. Get the one-time setup token the container printed when it started:
+3. Open [http://localhost:9191](http://localhost:9191) and create the first administrator. The panel
+   only listens on loopback: on a remote server, open it through `ssh -L 9191:127.0.0.1:9191 you@server`.
+   The setup page asks for a one-time token, which the container printed when it started:
 
 ```bash
 docker compose logs app | grep -A2 "setup token"
 ```
 
-4. Open [http://localhost:9191](http://localhost:9191) and follow the setup wizard: create your
-   administrator, name your instance and add your first zone. The panel only listens on loopback;
-   on a remote server, go through `ssh -L 9191:127.0.0.1:9191 you@server`.
-5. Check that DNS is answering:
+To update later, run `docker compose pull && docker compose up -d` in the same folder.
 
-```bash
-dig @127.0.0.1 www.example.com A
-```
-
-Every password and API key is generated on the first start and kept on the stack's volumes. This is
-the bare minimum. See the [documentation](https://nomina.timothestoifl24.dev/setup/) for port 53
+This is the bare minimum. See the [documentation](https://nomina.timothestoifl24.dev/setup/) for port 53
 already being taken, a reverse proxy, TLS and your own secrets.
 
 <a id="development"></a>
