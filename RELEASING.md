@@ -33,7 +33,8 @@ work lands on `develop`, and `main` only ever receives releases.
    [release page](https://github.com/timothestoifl24/nomina/releases) and that
    the image tags exist on Docker Hub. A final release also appears under the
    repository's **Deployments** as `production`; every push to `develop` updates
-   `beta` (the `nomina:develop` image). Prereleases update neither.
+   `development` (the `nomina:develop` image), and every pull request image
+   (`develop-pr-N`) updates `beta`. Prereleases update none of them.
 5. **Sync back.** Merge `main` into `develop` if the two have diverged, so the
    release commit is an ancestor of `develop`.
 
