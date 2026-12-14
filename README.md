@@ -121,6 +121,7 @@ flowchart TB
     pg[("PostgreSQL 19<br/>127.0.0.1:5432")]
   end
   ext[("your PostgreSQL<br/>DB_MODE=external")]
+  idp(["LDAP / Active Directory<br/>OAuth 2.0 / OIDC, SAML 2.0"])
   clients --> dnsdist
   dnsdist -->|"recursion, your networks"| recursor
   dnsdist -->|"everything else"| auth
@@ -131,6 +132,7 @@ flowchart TB
   panel -->|"schema pdnsadmin"| pg
   auth -.-> ext
   panel -.-> ext
+  panel -->|"sign-in"| idp
 ```
 
 | Image | Runs |
