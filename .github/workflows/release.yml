@@ -301,3 +301,33 @@ jobs:
               "${flags[@]}"
           fi
           gh release view "$TAG" --json url --jq '.url'
+
+  # Records a final release as a deployment to the `production` environment, so
+  # the repository's Deployments view shows the version people install. A
+  # prerelease (v1.2.3-rc1) is not production and is skipped. GitHub creates the
+  # environment on the first run.
+  production:
+    name: Deploy to production
+    needs: [verify, images, release]
+    if: needs.verify.outputs.prerelease != 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    environment:
+      name: production
+      url: https://github.com/${{ github.repository }}/releases/tag/${{ needs.verify.outputs.tag }}
+    steps:
+      - name: Record the released image
+        env:
+          VERSION: ${{ needs.verify.outputs.version }}
+          DIGEST: ${{ needs.images.outputs.digest }}
+          SHA: ${{ needs.verify.outputs.sha }}
+        run: |
+          {
+            echo "### production"
+            echo
+            echo "- Image: \`docker.io/timothestoifl24/nomina:${VERSION}\` (also \`latest\`)"
+            echo "- Digest: \`${DIGEST}\`"
+            echo "- Commit: \`${SHA}\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "production is now nomina:${VERSION}@${DIGEST}"

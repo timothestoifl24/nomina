@@ -682,6 +682,35 @@ jobs:
       # then reads.
       write_cache: true
 
+  # Records the develop image as a deployment to the `beta` environment, so the
+  # repository's Deployments view shows what `nomina:develop` currently is. A job
+  # that calls a reusable workflow cannot declare an environment itself, hence a
+  # job of its own. GitHub creates the environment on the first run.
+  beta:
+    name: Deploy to beta
+    needs: publish
+    if: github.event_name == 'push' && github.ref == 'refs/heads/develop'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    environment:
+      name: beta
+      url: https://hub.docker.com/r/timothestoifl24/nomina/tags?name=develop
+    steps:
+      - name: Record the published image
+        env:
+          DIGEST: ${{ needs.publish.outputs.digest }}
+          SHA: ${{ github.sha }}
+        run: |
+          {
+            echo "### beta"
+            echo
+            echo "- Image: \`docker.io/timothestoifl24/nomina:develop\`"
+            echo "- Digest: \`${DIGEST}\`"
+            echo "- Commit: \`${SHA}\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "beta is now nomina:develop@${DIGEST}"
+
   # Pull requests into develop from this repository get an image of their own, develop-pr-N, for
   # testing. Every push removes the comment about the previous image, rebuilds the tag and posts a
   # new comment; pr-image-cleanup.yml deletes the image when the pull request is merged or closed.

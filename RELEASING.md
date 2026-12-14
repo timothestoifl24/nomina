@@ -31,7 +31,9 @@ work lands on `develop`, and `main` only ever receives releases.
 
 4. **Watch the workflow** (Actions → Release). Then check the
    [release page](https://github.com/timothestoifl24/nomina/releases) and that
-   the image tags exist on Docker Hub.
+   the image tags exist on Docker Hub. A final release also appears under the
+   repository's **Deployments** as `production`; every push to `develop` updates
+   `beta` (the `nomina:develop` image). Prereleases update neither.
 5. **Sync back.** Merge `main` into `develop` if the two have diverged, so the
    release commit is an ancestor of `develop`.
 
