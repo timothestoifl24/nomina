@@ -15,7 +15,7 @@ from dataclasses import dataclass
 from datetime import timedelta
 
 from flask import current_app
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 
 from .. import audit
 from ..config import API_TOKEN_PREFIX, ROLE_ADMIN
@@ -120,6 +120,15 @@ def list_tokens(user: User, *, all_users: bool = False) -> list[ApiToken]:
     else:
         query = query.where(ApiToken.user_id == user.id)
     return list(get_session().scalars(query))
+
+
+def revoke_all(user: User) -> None:
+    """Revoke every active token of ``user``. The caller commits."""
+    get_session().execute(
+        update(ApiToken)
+        .where(ApiToken.user_id == user.id, ApiToken.revoked_at.is_(None))
+        .values(revoked_at=utcnow())
+    )
 
 
 def revoke_token(actor: User, token_id: int, *, via: str = audit.VIA_UI) -> Outcome:

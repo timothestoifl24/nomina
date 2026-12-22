@@ -19,6 +19,7 @@ from ..database import get_session
 from ..models import User, ZoneAccess
 from ..pdns import PdnsClient, PdnsError, canonical
 from ..security import hash_password, invalidate_sessions, keep_this_session, password_problems
+from . import tokens as token_service
 from ._common import Outcome, require_admin
 from .errors import Conflict, NotFound, UpstreamError, ValidationError
 
@@ -176,9 +177,10 @@ def update_user(
                 raise ValidationError(problems)
             user.password_hash = hash_password(new_password)
             # A reset is how an administrator locks out whoever has the old
-            # password, so it must end that person's open sessions too.
+            # password, so it must end that person's sessions and API tokens.
             invalidate_sessions(user)
-            changes.append("password reset")
+            token_service.revoke_all(user)
+            changes.append("password reset; API tokens revoked")
 
     db.commit()
     if user.id == actor.id:

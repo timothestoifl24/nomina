@@ -105,7 +105,7 @@ def test_update_role_and_password(ctx):
     assert refreshed.role == "operator"
     assert verify_password(refreshed, GOOD_PASSWORD)
     detail = get_session().query(AuditLog).filter_by(action="user.update").one().detail
-    assert detail == "role user->operator; password reset"
+    assert detail == "role user->operator; password reset; API tokens revoked"
 
 
 def granted(user_id: int) -> list[str]:
@@ -128,3 +128,15 @@ def test_delete(ctx):
         service.delete_user(ctx["admin"], ctx["admin"].id)
     service.delete_user(ctx["admin"], viewer_id)
     assert get_session().get(User, viewer_id) is None
+
+
+def test_password_reset_revokes_api_tokens(ctx):
+    from app.services import tokens
+
+    viewer = ctx["viewer"]
+    created = tokens.create_token(viewer, name="ci")
+    get_session().commit()
+    service.update_user(
+        ctx["admin"], viewer.id, role="user", is_active=True, new_password=GOOD_PASSWORD
+    )
+    assert tokens.authenticate(created.value) is None

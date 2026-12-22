@@ -15,7 +15,7 @@ export default withMermaid(defineConfig({
   title: 'Nomina',
   titleTemplate: ':title · Nomina',
   description:
-    'Self-hosted authoritative DNS and forwarding with a friendly admin panel: PowerDNS, PostgreSQL and a setup wizard, started with one command.',
+    'Self-hosted authoritative DNS and forwarding with a web admin panel for zones, records and DNSSEC: PowerDNS, PostgreSQL and a setup wizard, started with one command.',
   lang: 'en-GB',
   base: dev ? '/dev/' : '/',
   cleanUrls: true,
@@ -39,7 +39,12 @@ export default withMermaid(defineConfig({
     ['meta', { property: 'og:site_name', content: 'Nomina' }],
     ['meta', { property: 'og:url', content: `${site}${dev ? '/dev' : ''}/` }],
     ['meta', { property: 'og:image', content: `${site}${dev ? '/dev' : ''}/brand/og-image.png` }],
+    ['meta', { property: 'og:title', content: 'Nomina · Self-hosted authoritative DNS' }],
+    ['meta', { property: 'og:image:width', content: '1280' }],
+    ['meta', { property: 'og:image:height', content: '640' }],
+    ['meta', { property: 'og:image:alt', content: 'Nomina: the n arch logo with an amber dot, on indigo' }],
     ['meta', { name: 'twitter:card', content: 'summary_large_image' }],
+    ['meta', { name: 'twitter:image', content: `${site}${dev ? '/dev' : ''}/brand/og-image.png` }],
     // Ko-fi "Support me" button, in the brand indigo. It draws into <body>, so wait for the page to load.
     ['script', { src: 'https://storage.ko-fi.com/cdn/scripts/overlay-widget.js', defer: '' }],
     [
@@ -57,7 +62,7 @@ export default withMermaid(defineConfig({
       {
         property: 'og:description',
         content:
-          'Authoritative DNS and forwarding with a friendly admin panel — PowerDNS, dnsdist and PostgreSQL in one container, started with one command.',
+          'Authoritative DNS and forwarding with a web admin panel for zones, records and DNSSEC — PowerDNS, dnsdist and PostgreSQL in one container, started with one command.',
       },
     ],
   ],

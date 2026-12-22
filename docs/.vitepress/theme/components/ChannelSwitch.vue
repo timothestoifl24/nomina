@@ -7,12 +7,22 @@
 import { computed } from 'vue'
 import { useData } from 'vitepress'
 
+// 'bar': the desktop nav bar. 'screen': a row in the mobile menu, styled like Appearance.
+const props = withDefaults(defineProps<{ variant?: 'bar' | 'screen' }>(), { variant: 'bar' })
+
 const { site } = useData()
 const isDev = computed(() => site.value.base.startsWith('/dev'))
 </script>
 
 <template>
-  <nav class="channel-switch vp-raw" aria-label="Documentation version">
+  <div v-if="props.variant === 'screen'" class="channel-row">
+    <p class="text" id="channel-switch-label">Version</p>
+    <nav class="channel-switch vp-raw" aria-labelledby="channel-switch-label">
+      <a href="/" :class="{ active: !isDev }" :aria-current="!isDev ? 'true' : undefined">Production</a>
+      <a href="/dev/" :class="{ active: isDev }" :aria-current="isDev ? 'true' : undefined">Development</a>
+    </nav>
+  </div>
+  <nav v-else class="channel-switch bar vp-raw" aria-label="Documentation version">
     <a href="/" :class="{ active: !isDev }" :aria-current="!isDev ? 'true' : undefined">Production</a>
     <a href="/dev/" :class="{ active: isDev }" :aria-current="isDev ? 'true' : undefined">Development</a>
   </nav>
@@ -23,7 +33,6 @@ const isDev = computed(() => site.value.base.startsWith('/dev'))
   display: flex;
   gap: 2px;
   padding: 2px;
-  margin: 0 12px 0 28px;
   border: 1px solid var(--vp-c-divider);
   border-radius: 999px;
   font-size: 12px;
@@ -40,5 +49,26 @@ const isDev = computed(() => site.value.base.startsWith('/dev'))
 .channel-switch a.active {
   color: var(--vp-c-white);
   background: var(--vp-c-brand-3);
+}
+.channel-switch.bar { margin: 0 12px 0 28px; }
+/* Below 768px the hamburger menu takes over; the switch lives there instead. */
+@media (max-width: 767px) {
+  .channel-switch.bar { display: none; }
+}
+.channel-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-top: 8px;
+  border-radius: 8px;
+  padding: 12px 14px 12px 16px;
+  background-color: var(--vp-c-bg-soft);
+}
+.channel-row .text {
+  margin: 0;
+  line-height: 24px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--vp-c-text-2);
 }
 </style>

@@ -20,7 +20,7 @@ from __future__ import annotations
 import logging
 import ssl
 
-from ldap3 import ALL, AUTO_BIND_NO_TLS, FIRST, SIMPLE, Connection, Server, ServerPool, Tls
+from ldap3 import ALL, AUTO_BIND_NONE, FIRST, SIMPLE, Connection, Server, ServerPool, Tls
 from ldap3.core.exceptions import LDAPException
 from ldap3.utils.conv import escape_filter_chars
 
@@ -121,15 +121,25 @@ def _service_connection(config: LdapConfig, server: Server) -> Connection:
                 user=config.bind_dn,
                 password=config.bind_password,
                 authentication=SIMPLE,
-                auto_bind=AUTO_BIND_NO_TLS,
+                auto_bind=AUTO_BIND_NONE,
                 raise_exceptions=False,
                 receive_timeout=config.connect_timeout,
             )
         else:
-            connection = Connection(server, auto_bind=AUTO_BIND_NO_TLS, raise_exceptions=False)
-        if _needs_start_tls(config, connection.server):
-            connection.start_tls()
-        if not connection.bound and not connection.bind():
+            connection = Connection(
+                server,
+                auto_bind=AUTO_BIND_NONE,
+                raise_exceptions=False,
+                receive_timeout=config.connect_timeout,
+            )
+        # Open first: with a failover pool only now is it known which server
+        # answered. Nothing secret is sent until TLS is up.
+        connection.open(read_server_info=False)
+        if _needs_start_tls(config, connection.server) and not connection.start_tls(
+            read_server_info=False
+        ):
+            raise LdapAuthError(f"LDAP StartTLS failed: {connection.last_error}")
+        if not connection.bind():
             raise LdapAuthError(f"The LDAP service account could not bind: {connection.result}")
         return connection
     except LDAPException as exc:

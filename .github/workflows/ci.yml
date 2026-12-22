@@ -681,3 +681,100 @@ jobs:
       # The branch builds run often and are what fill the cache the release
       # then reads.
       write_cache: true
+
+  # Records the develop image as a deployment to the `development` environment, so the
+  # repository's Deployments view shows what `nomina:develop` currently is. A job
+  # that calls a reusable workflow cannot declare an environment itself, hence a
+  # job of its own. GitHub creates the environment on the first run.
+  development:
+    name: Deploy to development
+    needs: publish
+    if: github.event_name == 'push' && github.ref == 'refs/heads/develop'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    environment:
+      name: development
+      url: https://hub.docker.com/r/timothestoifl24/nomina/tags?name=develop
+    steps:
+      - name: Record the published image
+        env:
+          DIGEST: ${{ needs.publish.outputs.digest }}
+          SHA: ${{ github.sha }}
+        run: |
+          {
+            echo "### development"
+            echo
+            echo "- Image: \`docker.io/timothestoifl24/nomina:develop\`"
+            echo "- Digest: \`${DIGEST}\`"
+            echo "- Commit: \`${SHA}\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "development is now nomina:develop@${DIGEST}"
+
+  # Pull requests into develop from this repository get an image of their own, develop-pr-N, for
+  # testing. Every push removes the comment about the previous image, rebuilds the tag and posts a
+  # new comment; pr-image-cleanup.yml deletes the image when the pull request is merged or closed.
+  # Forks (and Dependabot) have no access to the Docker Hub secrets and never get one.
+  pr-comment:
+    name: Remove the previous image's comment
+    if: >-
+      github.event_name == 'pull_request' && github.base_ref == 'develop'
+      && github.event.pull_request.head.repo.full_name == github.repository
+      && github.actor != 'dependabot[bot]'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      pull-requests: write # delete the comment
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: .github/scripts
+          persist-credentials: false
+      - name: Delete the comment
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: python3 .github/scripts/pr_image.py uncomment
+
+  publish-pr:
+    name: Build and push the pull request image
+    needs: [test, shellcheck, smoke, smoke-db, pr-comment]
+    permissions:
+      contents: read
+    uses: ./.github/workflows/images.yml
+    secrets: inherit
+    with:
+      ref: ${{ github.event.pull_request.head.sha }}
+      tags: |
+        type=raw,value=develop-pr-${{ github.event.pull_request.number }}
+      write_cache: false
+
+  pr-image:
+    name: Comment how to pull the image
+    # After pr-comment, so a late removal can never delete the new comment.
+    needs: [publish-pr]
+    if: ${{ !cancelled() && needs.publish-pr.result == 'success' }}
+    runs-on: ubuntu-24.04
+    # Records the pull request image as a deployment to `beta`; develop itself is `development`.
+    environment:
+      name: beta
+      url: https://hub.docker.com/r/timothestoifl24/nomina/tags?name=develop-pr-${{ github.event.pull_request.number }}
+    permissions:
+      contents: read
+      pull-requests: write # post the comment
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPOSITORY: ${{ github.repository }}
+      DOCKERHUB_NAMESPACE: ${{ github.repository_owner }}
+      DOCKERHUB_REPOSITORY: nomina
+      PR_NUMBER: ${{ github.event.pull_request.number }}
+      DIGEST: ${{ needs.publish-pr.outputs.digest }}
+      SHA: ${{ github.event.pull_request.head.sha }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: .github/scripts
+          persist-credentials: false
+      - name: Comment
+        run: python3 .github/scripts/pr_image.py comment
