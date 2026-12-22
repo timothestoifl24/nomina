@@ -12,6 +12,29 @@ from their labels. Upgrade instructions live in
 
 ## [Unreleased]
 
+## [1.0.1] — 2026-12-22
+
+Security release. Upgrade with `docker compose pull && docker compose up -d`;
+there are no schema changes.
+
+### Security
+
+- **CVE-2026-140097** (GHSA-p4f5-76q4-ffq7): the documentation site's build
+  tooling used vite 6.4.5, whose dev server could be made to run arbitrary
+  code when it was exposed to the network. Updated to vite 6.4.6. The panel
+  and the container image are not affected; this only concerned running the
+  docs dev server.
+- **LDAP with StartTLS** no longer sends the service account password before
+  TLS is up: the connection is upgraded first and bound afterwards. If you
+  used StartTLS, consider rotating that password.
+- **Request bodies are limited** to 16 MiB (`MAX_CONTENT_LENGTH`, in bytes),
+  since forms are parsed before sign-in.
+- **Open redirect fixed:** a `next` or SAML `RelayState` value on the panel's
+  own host can no longer turn into a link to another site.
+- **API tokens are revoked when a user's password is changed or reset**, so a
+  reset locks out whoever held the old password. Automation using those
+  tokens needs new ones.
+
 ## [1.0.0] — 2026-12-13
 
 First release of Nomina, the successor to PowerDNS Admin 1.x (that project is
@@ -181,5 +204,6 @@ but it is not `docker compose pull`.
   receives the database superuser credentials (`DB_ADMIN_PASSWORD`,
   `POSTGRES_PASSWORD`) or, after start-up, `BOOTSTRAP_ADMIN_PASSWORD`.
 
-[Unreleased]: https://github.com/timothestoifl24/nomina/compare/v1.0.0...HEAD
+[Unreleased]: https://github.com/timothestoifl24/nomina/compare/v1.0.1...HEAD
+[1.0.1]: https://github.com/timothestoifl24/nomina/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/timothestoifl24/nomina/releases/tag/v1.0.0
