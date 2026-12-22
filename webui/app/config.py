@@ -526,6 +526,9 @@ def build_config() -> dict:
 
     return {
         "SECRET_KEY": secret_key,
+        # Largest request body accepted, in bytes. Forms are parsed before
+        # authentication (the CSRF check), so this must always be bounded.
+        "MAX_CONTENT_LENGTH": env_int("MAX_CONTENT_LENGTH", 16 * 1024 * 1024),
         "SQLALCHEMY_DATABASE_URI": database_url(),
         "DB_SCHEMA": env_str("DB_SCHEMA", "pdnsadmin"),
         "DB_MODE": env_str("DB_MODE", "internal").lower(),
