@@ -174,8 +174,10 @@ def change_password():
         return redirect(url_for("profile.index", _anchor=_PASSWORD_ANCHOR))
 
     user.password_hash = hash_password(new)
-    # Anyone holding an older cookie is signed out; this browser stays in.
+    # Anyone holding an older cookie or an API token is locked out; this
+    # browser stays in.
     invalidate_sessions(user)
+    token_service.revoke_all(user)
     get_session().commit()
     keep_this_session(user)
     audit.record("profile.password_change", target=user.username, actor=user)

@@ -359,7 +359,13 @@ class TestSameOriginPath:
         from app.security import same_origin_path
 
         with app.test_request_context("/auth/login", base_url="http://localhost"):
-            for target in ("http://localhost/a", "/b", "/c?d=e#f"):
+            for target in (
+                "http://localhost/a",
+                "/b",
+                "/c?d=e#f",
+                "http://localhost//evil.test/x",
+                "http://localhost/%2f/evil.test",
+            ):
                 result = same_origin_path(target)
                 assert result is not None
                 assert result.startswith("/")

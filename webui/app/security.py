@@ -210,9 +210,9 @@ def same_origin_path(target: str | None) -> str | None:
     if candidate.netloc != reference.netloc:
         return None
 
-    path = candidate.path or "/"
-    if not path.startswith("/"):
-        return None
+    # Exactly one leading slash: a path of "//host" would be read by browsers
+    # as a scheme-relative URL to another site.
+    path = "/" + candidate.path.lstrip("/")
     return urlunparse(("", "", path, candidate.params, candidate.query, candidate.fragment))
 
 
